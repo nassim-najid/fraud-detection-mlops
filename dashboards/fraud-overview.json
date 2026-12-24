@@ -1,0 +1,107 @@
+{
+  "uid": "fraud-overview",
+  "title": "Fraud Detection - Temps reel",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "timezone": "browser",
+  "tags": ["fraud", "realtime"],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Debit (transactions / minute)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "mysql", "uid": "mysql-fraud" },
+      "targets": [
+        {
+          "rawSql": "SELECT UNIX_TIMESTAMP(created_at) AS time_sec, COUNT(*) AS value FROM fraud.predictions WHERE $__timeFilter(created_at) GROUP BY time_sec ORDER BY time_sec ASC",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Alertes de fraude / minute",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "mysql", "uid": "mysql-fraud" },
+      "targets": [
+        {
+          "rawSql": "SELECT UNIX_TIMESTAMP(created_at) AS time_sec, SUM(alert) AS alertes FROM fraud.predictions WHERE $__timeFilter(created_at) GROUP BY time_sec ORDER BY time_sec ASC",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Latence de bout en bout (ms)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "mysql", "uid": "mysql-fraud" },
+      "targets": [
+        {
+          "rawSql": "SELECT UNIX_TIMESTAMP(batch_ts) AS time_sec, avg_latency_ms AS `moyenne`, max_latency_ms AS `maximum` FROM fraud.metrics WHERE $__timeFilter(batch_ts) ORDER BY time_sec ASC",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Taux d'alerte",
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 8 },
+      "datasource": { "type": "mysql", "uid": "mysql-fraud" },
+      "targets": [
+        {
+          "rawSql": "SELECT ROUND(100.0 * SUM(alert) / NULLIF(COUNT(*), 0), 2) AS value FROM fraud.predictions WHERE $__timeFilter(created_at)",
+          "format": "table",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Transactions scorees",
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 8 },
+      "datasource": { "type": "mysql", "uid": "mysql-fraud" },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) AS value FROM fraud.predictions WHERE $__timeFilter(created_at)",
+          "format": "table",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Dernieres alertes",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "mysql", "uid": "mysql-fraud" },
+      "targets": [
+        {
+          "rawSql": "SELECT transaction_id, timestamp_utc, amount, marchand, pays, ROUND(fraud_probability, 3) AS probabilite, model_version FROM fraud.predictions WHERE alert = 1 ORDER BY created_at DESC LIMIT 50",
+          "format": "table",
+          "refId": "A"
+        }
+      ],
+      "options": { "showHeader": true }
+    }
+  ]
+}
