@@ -16,7 +16,7 @@ Les transactions arrivent en continu, sont enrichies et scorées en moins de 2 s
 
 - **Kafka (KRaft)** : topic `transactions`
 - **Spark Structured Streaming** : fenêtrage / trigger 1 s, enrichment des features, scoring, écriture MySQL
-- **MySQL** : tables `predictions`, `alerts`, `metrics`
+- **MySQL** : tables `predictions` (dont la colonne `alert`) et `metrics`
 - **Airflow** : DAG de vérification de dérive et de réentraînement
 - **DVC** : versionnement des jeux de données sur remote local
 
@@ -24,7 +24,8 @@ Les transactions arrivent en continu, sont enrichies et scorées en moins de 2 s
 
 - **Pandera** : validation du schéma des transactions
 - **scikit-learn** : Random Forest / Gradient Boosting sur classes déséquilibrées
-- **PR-AUC** : métrique de sélection et quality gate
+- **Optuna** : réglage des hyperparamètres et du seuil d'alerte sur la validation
+- **PR-AUC** : métrique de sélection et quality gate (découpage temporel 70/15/15)
 - **MLflow Tracking & Model Registry** : suivi des runs et alias `@production`
 - **Evidently** : détection de dérive des données
 - **Grafana** : débit, prédictions, alertes et latence de bout en bout
@@ -76,7 +77,8 @@ Le schéma des transactions est validé par `src/schema.py` (Pandera) et couvert
 Avec le service MLflow démarré (`docker compose --profile core up -d mlflow`, interface sur `http://localhost:5050`) :
 
 ```bash
-.venv/bin/python src/train.py --model hgb --run-name ma-session
+.venv/bin/python src/tune.py --model rf --trials 15
+.venv/bin/python src/train.py --model rf --params config/best_params.json --run-name ma-session
 .venv/bin/python src/quality_gate.py --run-id <RUN_ID>
 ```
 
@@ -91,8 +93,9 @@ docker compose --profile core up -d
 # Lancer le job Spark Structured Streaming dans le conteneur Spark
 docker exec -d fraud-spark spark-submit \
   --master local[2] \
+  --conf spark.jars.ivy=/home/spark/.ivy2 \
   --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.2.0 \
-  src/streaming.py --bootstrap kafka:29092 --trigger "1 second"
+  /app/src/streaming.py --bootstrap kafka:29092 --trigger "1 second"
 
 # Publier des transactions (depuis l'hôte)
 .venv/bin/python src/generate.py stream --bootstrap localhost:9092 --rate 5 --max-events 500

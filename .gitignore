@@ -19,6 +19,7 @@ airflow.db
 airflow.logs/
 logs/
 *.log
+checkpoints/
 
 # Environnement / éditeur
 .env

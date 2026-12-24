@@ -22,6 +22,7 @@ from pyspark.sql.types import (
     StructType,
 )
 
+from config import load_alert_threshold
 from db import build_prediction_rows, write_batch
 from features import build_features
 
@@ -46,7 +47,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--driver-memory", default=os.getenv("SPARK_DRIVER_MEMORY", "1200m"))
     parser.add_argument("--mlflow-uri", default=os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000"))
     parser.add_argument("--model-name", default="fraud-detector")
-    parser.add_argument("--alert-threshold", type=float, default=0.5)
+    parser.add_argument("--alert-threshold", type=float, default=None)
     parser.add_argument("--mysql-host", default="mysql")
     parser.add_argument("--mysql-port", type=int, default=3306)
     parser.add_argument("--mysql-user", default="fraud")
@@ -57,6 +58,11 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    alert_threshold = (
+        args.alert_threshold
+        if args.alert_threshold is not None
+        else load_alert_threshold()
+    )
 
     mlflow.set_tracking_uri(args.mlflow_uri)
     client = MlflowClient()
@@ -80,7 +86,7 @@ def main() -> None:
             return
         probabilities = model.predict(build_features(pdf))
         rows, metrics_row = build_prediction_rows(
-            pdf, probabilities, version, args.alert_threshold
+            pdf, probabilities, version, alert_threshold
         )
         write_batch(
             rows,

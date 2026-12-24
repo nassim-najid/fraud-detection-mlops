@@ -1,5 +1,5 @@
 {
-  "metric": "pr_auc",
-  "min_pr_auc": 0.88,
-  "comment": "Seuil fixe a 0,88, soit environ 3 points sous le run de reference (PR-AUC 0,911) : marge pour absorber une derive moderee tout en rejetant une degradation sensible."
+  "metric": "test_pr_auc",
+  "min_pr_auc": 0.84,
+  "comment": "Seuil fixe a 0,84, environ 3 points sous la PR-AUC de test du run de reference (0,8676, decoupage temporel 70/15/15). Le test n'est evalue qu'une seule fois, apres reglage sur la validation."
 }

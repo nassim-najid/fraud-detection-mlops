@@ -31,16 +31,15 @@ def build_prediction_rows(
 ) -> tuple[list[tuple], tuple]:
     """Prépare les lignes `predictions` et la ligne de `metrics` d'un lot."""
     now_ts = now if now is not None else pd.Timestamp.now(tz="UTC")
-    event_ts = pd.to_datetime(
-        pdf["timestamp"], utc=True, format="%Y-%m-%dT%H:%M:%SZ"
-    )
+    event_ts = pd.to_datetime(pdf["timestamp"], utc=True, format="ISO8601")
     latency_ms = ((now_ts - event_ts).dt.total_seconds() * 1000.0).clip(lower=0.0)
+    sql_timestamps = event_ts.dt.strftime("%Y-%m-%d %H:%M:%S")
     alerts = (probabilities >= alert_threshold).astype(int)
 
     rows = [
         (
             str(row.transaction_id),
-            str(row.timestamp).replace("T", " ").replace("Z", ""),
+            ts_sql,
             float(row.amount),
             str(row.marchand),
             str(row.pays),
@@ -50,7 +49,9 @@ def build_prediction_rows(
             int(alert),
             str(model_version),
         )
-        for (_, row), probability, alert in zip(pdf.iterrows(), probabilities, alerts)
+        for (_, row), probability, alert, ts_sql in zip(
+            pdf.iterrows(), probabilities, alerts, sql_timestamps
+        )
     ]
     metrics_row = (
         len(rows),

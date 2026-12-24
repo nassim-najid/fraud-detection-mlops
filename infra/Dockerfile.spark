@@ -1,6 +1,9 @@
 FROM apache/spark:4.2.0
 
 USER root
-COPY requirements.txt /tmp/requirements.txt
-RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt
+RUN groupmod -g 1000 spark \
+ && usermod -u 1000 -g 1000 -d /home/spark -s /bin/sh spark \
+ && mkdir -p /home/spark && chown -R spark:spark /home/spark
+COPY infra/requirements.spark.txt /tmp/requirements.spark.txt
+RUN pip3 install --no-cache-dir -r /tmp/requirements.spark.txt
 USER spark

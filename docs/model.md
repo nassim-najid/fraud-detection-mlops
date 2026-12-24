@@ -1,10 +1,18 @@
 # Modèle de détection de fraude
 
-## Données et découpage
+## Données et découpage temporel
 
 - Jeu de référence : `data/transactions.csv` (20 000 transactions, graine `42`, ~2,1 % de fraudes), versionné avec DVC.
 - Validation du schéma : `src/schema.py` (Pandera) avant tout entraînement.
-- Découpage **temporel** : 80 % des transactions les plus anciennes pour l'entraînement, 20 % les plus récentes pour l'évaluation. Cela évite toute fuite entre le passé et le futur et reproduit les conditions de mise en production.
+- Découpage **temporel 70/15/15** (`src/train.py`, `split_temporal`) : les transactions sont triées par date, sans mélange aléatoire, car en production le modèle prédit des transactions futures.
+
+| Jeu | Période | Rôle |
+|---|---|---|
+| Entraînement (70 %) | 14 000 les plus anciennes | Ajustement du modèle |
+| Validation (15 %) | 3 000 suivantes (~62 fraudes) | Réglage Optuna des hyperparamètres et choix du seuil d'alerte |
+| Test (15 %) | 3 000 les plus récentes (~57 fraudes) | Évaluation **unique** pour le quality gate PR-AUC |
+
+Le déséquilibre des classes est traité par `class_weight="balanced_subsample"` **uniquement sur le jeu d'entraînement**. Aucune technique de rééchantillonnage n'est appliquée à la validation ou au test.
 
 ## Features
 
@@ -12,45 +20,53 @@
 
 - `amount_log` : `log1p(amount)`
 - `heure`, `nuit` (22 h – 6 h), `weekend`
-- `pays_connu` : indicateur de appartenance aux pays d'entraînement
+- `pays_connu` : indicateur d'appartenance aux pays d'entraînement
 - One-hot des pays connus et des marchands
 
-Un pays inconnu (dérive) donne `pays_connu = 0` et tous les indicateurs pays à 0 : le modèle continue de produire une probabilité sans erreur de schéma.
+Ces features sont **strictement intrinsèques à chaque transaction** : aucune statistique sur le futur n'est utilisée. Un pays inconnu (dérive) donne `pays_connu = 0` et tous les indicateurs pays à 0 : le modèle continue de produire une probabilité sans erreur de schéma.
 
-## Choix du modèle et métrique
+## Réglage (Optuna) et seuil d'alerte
 
-Deux classifieurs ont été comparés sur le même découpage, avec `class_weight` adapté au déséquilibre pour Random Forest :
+`src/tune.py` lance une étude Optuna (TPE, graine `42`, 15 essais) dont l'objectif est la **PR-AUC sur la validation**. Les meilleurs hyperparamètres sont écrits dans `config/best_params.json` ; le seuil maximisant le F1 sur la validation est écrit dans `config/alert_threshold.json` et lu à l'identique par l'entraînement et le job de streaming.
 
-| Modèle | PR-AUC | ROC-AUC | Precision | Recall | F1 |
-|---|---:|---:|---:|---:|---:|
-| Random Forest | 0,8894 | 0,9968 | 0,6792 | 0,9231 | 0,7826 |
-| **HistGradientBoosting** (retenu) | **0,9109** | **0,9973** | **0,8333** | **0,8333** | **0,8333** |
+| Paramètre | Valeur retenue |
+|---|---|
+| `n_estimators` | 250 |
+| `max_depth` | 11 |
+| `min_samples_leaf` | 7 |
+| `max_features` | 0,5 |
+| Seuil d'alerte | 0,7870 (F1 validation 0,906 ; precision 0,879 ; recall 0,935) |
 
-La **PR-AUC** est la métrique de référence : avec ~2 % de fraudes, l'accuracy ou la ROC-AUC masqueraient les fausses alertes. Le hasard donne une PR-AUC égale au taux de fraude (0,0195 sur ce jeu), contre 0,9109 pour le modèle retenu.
+## Métriques et quality gate
 
-Seuil de décision pour l'alerte : `0,5` sur la probabilité prédite.
+La **PR-AUC** est la métrique de référence : avec ~2 % de fraudes, l'accuracy ou la ROC-AUC masqueraient les fausses alertes. Le hasard donne une PR-AUC égale au taux de fraude (0,019 sur le test), contre **0,8676** pour le modèle retenu.
 
-## Quality gate et promotion
+Le seuil est configuré dans `config/quality_gate.json` : **PR-AUC de test minimale = 0,84** (environ 3 points sous le run de référence). `src/quality_gate.py` lit `test_pr_auc` du run MLflow et :
+- si `test_pr_auc >= 0,84` : promeut la version correspondante vers l'alias `@production` ;
+- sinon : conserve `@production` inchangé et retourne un code d'erreur.
 
-Le seuil est configuré dans `config/quality_gate.json` : **PR-AUC minimale = 0,88** (environ 3 points sous le run de référence). Il laisse une marge pour absorber une dérive modérée tout en bloquant une dégradation sensible.
+Le test n'étant évalué qu'une seule fois après le réglage, il n'est jamais utilisé pour choisir les hyperparamètres ou le seuil.
 
-`src/quality_gate.py` lit la métrique du run MLflow et :
-- si `PR-AUC >= 0,88` : promeut la version correspondante vers l'alias `@production` ;
-- sinon : conserve l'alias `@production` inchangé et retourne un code d'erreur.
+Run de référence promu : `fraud-detector` version **5** (`bc8e61055740407c874b94bfe35e3ca2`, Random Forest ; PR-AUC validation 0,9660, test 0,8676).
 
-Run de référence promu : `fraud-detector` version **2** (`f85512b16bda457798869e9849418a83`).
+## Données de dérive
+
+Les données générées avec `--drift` (nouveaux pays, montants élevés) sont **gardées à part** du jeu de référence. Elles servent à mesurer la dérive avec Evidently et à déclencher un réentraînement, sans jamais être mélangées aux jeux d'entraînement/validation/test de référence.
 
 ## Commandes
 
 ```bash
-# Entraînement, suivi MLflow et enregistrement du modèle
-.venv/bin/python src/train.py --model hgb --run-name ma-session
+# 1. Réglage Optuna sur la validation + seuil d'alerte
+.venv/bin/python src/tune.py --model rf --trials 15
 
-# Contrôle qualité et promotion @production
+# 2. Entraînement final (70/15/15), suivi MLflow et évaluation unique sur le test
+.venv/bin/python src/train.py --model rf --params config/best_params.json --run-name ma-session
+
+# 3. Quality gate sur test_pr_auc et promotion @production
 .venv/bin/python src/quality_gate.py --run-id <RUN_ID>
 ```
 
-Le scoring en flux charge le modèle via `models:/fraud-detector@production`. Lorsqu'une nouvelle version est promue, le job de streaming la recharge au redémarrage.
+Le scoring en flux charge le modèle via `models:/fraud-detector@production` et le seuil depuis `config/alert_threshold.json`. Lorsqu'une nouvelle version est promue, le job de streaming la recharge au redémarrage.
 
 ## Limite connue
 

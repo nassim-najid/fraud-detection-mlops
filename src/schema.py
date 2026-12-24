@@ -15,7 +15,7 @@ TransactionSchema = pa.DataFrameSchema(
             dtype=str,
             nullable=False,
             checks=pa.Check.str_matches(
-                r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$",
+                r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$",
                 error="horodatage ISO-8601 UTC attendu",
             ),
         ),

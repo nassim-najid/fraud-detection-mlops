@@ -152,7 +152,7 @@ def cmd_stream(args: argparse.Namespace) -> None:
             # En flux, l'horodatage correspond a l'emission reelle (UTC)
             # afin de mesurer une latence de bout en bout pertinente.
             now = datetime.now(timezone.utc)
-            record["timestamp"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+            record["timestamp"] = now.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
             record["heure"] = now.hour
             if producer is not None:
                 producer.send(args.topic, key=record["transaction_id"], value=record)
