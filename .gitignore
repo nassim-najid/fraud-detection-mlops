@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Données et artefacts locaux
+data/*.csv
+.dvc/tmp/
+.dvc/cache/
+dvc_store/
+mlruns/
+mlartifacts/
+mlflow.db
+airflow.db
+airflow.logs/
+logs/
+*.log
+
+# Environnement / éditeur
+.env
+.idea/
+.vscode/
+*.swp

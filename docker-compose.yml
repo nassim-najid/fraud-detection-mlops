@@ -1,0 +1,151 @@
+name: fraud-detection
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "2"
+
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    profiles: [core]
+    container_name: fraud-kafka
+    mem_limit: 900m
+    ports:
+      - "9092:9092"
+    logging: *logging
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  mysql:
+    image: mysql:8.4
+    profiles: [core]
+    container_name: fraud-mysql
+    mem_limit: 700m
+    ports:
+      - "3306:3306"
+    logging: *logging
+    environment:
+      MYSQL_ROOT_PASSWORD: local_root_password
+      MYSQL_DATABASE: fraud
+      MYSQL_USER: fraud
+      MYSQL_PASSWORD: local_fraud_password
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -plocal_root_password --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.22.0
+    profiles: [core]
+    container_name: fraud-mlflow
+    mem_limit: 400m
+    ports:
+      - "5000:5000"
+    logging: *logging
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --default-artifact-root /mlflow/artifacts
+    volumes:
+      - mlflow_data:/mlflow
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  spark:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.spark
+    profiles: [core]
+    container_name: fraud-spark
+    mem_limit: 1400m
+    ports:
+      - "4040:4040"
+    logging: *logging
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    environment:
+      PYTHONPATH: /app/src
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      SPARK_DRIVER_MEMORY: 1200m
+    volumes:
+      - ./:/app
+    working_dir: /app
+    entrypoint: ["tail", "-f", "/dev/null"]
+
+  grafana:
+    image: grafana/grafana:11.5.0
+    profiles: [core]
+    container_name: fraud-grafana
+    mem_limit: 250m
+    ports:
+      - "3000:3000"
+    logging: *logging
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/grafana-datasource.yml:/etc/grafana/provisioning/datasources/mysql.yml:ro
+      - ./dashboards:/etc/grafana/provisioning/dashboards:ro
+
+  airflow:
+    image: apache/airflow:2.10.5
+    profiles: [orchestration]
+    container_name: fraud-airflow
+    mem_limit: 900m
+    ports:
+      - "8081:8080"
+    logging: *logging
+    depends_on:
+      mlflow:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/airflow.db
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__CORE__ENABLE_XCOM_PICKLING: "false"
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./src:/opt/airflow/src
+      - airflow_data:/opt/airflow
+    command: ["bash", "-c", "airflow db migrate && airflow standalone"]
+
+volumes:
+  mysql_data:
+  mlflow_data:
+  grafana_data:
+  airflow_data:
