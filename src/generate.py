@@ -149,6 +149,11 @@ def cmd_stream(args: argparse.Namespace) -> None:
         ):
             if args.drift_after is not None and sent == args.drift_after:
                 print(f">>> Derive injectee a partir de l'evenement {sent}", file=sys.stderr)
+            # En flux, l'horodatage correspond a l'emission reelle (UTC)
+            # afin de mesurer une latence de bout en bout pertinente.
+            now = datetime.now(timezone.utc)
+            record["timestamp"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+            record["heure"] = now.hour
             if producer is not None:
                 producer.send(args.topic, key=record["transaction_id"], value=record)
             else:

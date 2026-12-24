@@ -81,3 +81,22 @@ Avec le service MLflow démarré (`docker compose --profile core up -d mlflow`, 
 ```
 
 Le détail des features, des métriques, du seuil PR-AUC et de la promotion `@production` figure dans [`docs/model.md`](docs/model.md).
+
+## Flux temps réel
+
+```bash
+# Démarrer l'infrastructure (profil core)
+docker compose --profile core up -d
+
+# Lancer le job Spark Structured Streaming dans le conteneur Spark
+docker exec -d fraud-spark spark-submit \
+  --master local[2] \
+  --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.2.0 \
+  src/streaming.py --bootstrap kafka:29092 --trigger "1 second"
+
+# Publier des transactions (depuis l'hôte)
+.venv/bin/python src/generate.py stream --bootstrap localhost:9092 --rate 5 --max-events 500
+.venv/bin/python src/generate.py stream --bootstrap localhost:9092 --rate 5 --drift-after 200
+```
+
+Les prédictions et alertes sont écrites dans MySQL (`localhost:3307`, base `fraud`), et les métriques de lot (débit, alertes, latence) dans la table `metrics`.
