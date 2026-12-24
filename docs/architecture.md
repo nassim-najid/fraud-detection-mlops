@@ -6,7 +6,7 @@
 
 ## 1. Vue d'ensemble
 
-Les deux composantes sont distinguées par leur couleur / sous-graphe : **Big Data** (ingestion, flux, stockage, orchestration) et **Machine Learning** (validation, modèle, registre, dérive).
+Le schéma distingue deux volets : le **traitement du flux et des données** (ingestion, streaming, stockage, orchestration) et le **travail sur le modèle** (validation, entraînement, registre, dérive).
 
 ```mermaid
 flowchart LR
@@ -22,7 +22,7 @@ flowchart LR
         AIR["Airflow<br/>DAG réentraînement + drift check"]
     end
 
-    subgraph ML["Composante Machine Learning"]
+    subgraph ML["Modèle & surveillance"]
         PAND["Pandera<br/>validation du schéma"]
         TRAIN["train.py<br/>RF / GBT · PR-AUC"]
         MLFLOW["MLflow Tracking + Registry<br/>alias @production"]
@@ -124,12 +124,12 @@ La dérive est injectée **manuellement** via `--drift`, de façon contrôlée. 
 
 ## 6. Couverture fonctionnelle
 
-La lecture du système est organisée en deux volets documentaires — **Pipeline Big Data** et **Composante Machine Learning** — sans découpage du code selon ces volets : les scripts sont rangés par fonction (`src/`, `dags/`, `infra/`, `dashboards/`, `.github/workflows/`).
+La documentation présente deux volets — **Pipeline Big Data** et **Modèle et suivi** — sans découpage du code selon ces volets : les scripts sont rangés par fonction (`src/`, `dags/`, `infra/`, `dashboards/`, `.github/workflows/`).
 
-| Volet documentaire | Éléments couverts |
+| Volet | Éléments couverts |
 |---|---|
 | Pipeline Big Data | Génération reproductible, ingestion Kafka, streaming Spark, stockage MySQL, orchestration Airflow, versionnement DVC |
-| Composante Machine Learning | Validation Pandera, features, entraînement, PR-AUC, quality gate, registre MLflow, détection de dérive Evidently |
+| Modèle et suivi | Validation Pandera, features, entraînement, PR-AUC, quality gate, registre MLflow, détection de dérive Evidently |
 | Exploitation | Dashboards Grafana, mesures de latence, intégration continue |
 
 ## 7. Hypothèses et limites

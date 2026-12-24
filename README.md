@@ -8,10 +8,11 @@ Plateforme de détection de fraude bancaire en temps réel : génération reprod
 
 Voir [`docs/architecture.md`](docs/architecture.md) pour le schéma d'ensemble, le contrat de données, la configuration des services et le scénario de dérive.
 
-## Composantes
+## Ce que fait la plateforme
 
-### Pipeline Big Data
-Ingestion, transport, traitement en flux, persistance et orchestration :
+Les transactions arrivent en continu, sont enrichies et scorées en moins de 2 secondes, puis les alertes sont stockées et visualisées. Le modèle est suivi, contrôlé et réentraîné lorsque les données changent.
+
+### Circulation et stockage des données
 
 - **Kafka (KRaft)** : topic `transactions`
 - **Spark Structured Streaming** : fenêtrage / trigger 1 s, enrichment des features, scoring, écriture MySQL
@@ -19,8 +20,7 @@ Ingestion, transport, traitement en flux, persistance et orchestration :
 - **Airflow** : DAG de vérification de dérive et de réentraînement
 - **DVC** : versionnement des jeux de données sur remote local
 
-### Composante Machine Learning
-Validation des données, entraînement, évaluation, promotion et surveillance :
+### Modèle, validation et suivi
 
 - **Pandera** : validation du schéma des transactions
 - **scikit-learn** : Random Forest / Gradient Boosting sur classes déséquilibrées
