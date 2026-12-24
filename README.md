@@ -70,3 +70,14 @@ python3 -m venv .venv
 ```
 
 Le schéma des transactions est validé par `src/schema.py` (Pandera) et couvert par les tests dans `tests/`.
+
+## Modèle et quality gate
+
+Avec le service MLflow démarré (`docker compose --profile core up -d mlflow`, interface sur `http://localhost:5050`) :
+
+```bash
+.venv/bin/python src/train.py --model hgb --run-name ma-session
+.venv/bin/python src/quality_gate.py --run-id <RUN_ID>
+```
+
+Le détail des features, des métriques, du seuil PR-AUC et de la promotion `@production` figure dans [`docs/model.md`](docs/model.md).

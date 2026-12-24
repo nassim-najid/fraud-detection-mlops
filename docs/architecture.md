@@ -73,12 +73,12 @@ Les services sont regroupés en **profils Compose** pour ne jamais dépasser le 
 |---|---|---|---|---|
 | Kafka (KRaft, noeud unique) | `apache/kafka:3.9.0` | 9092 | 900 Mo | `core` |
 | Spark (driver `local[2]`) | `apache/spark:4.2.0` + image custom | 4040 | 1 400 Mo | `core` |
-| MySQL | `mysql:8.4` | 3306 | 700 Mo | `core` |
-| MLflow | `ghcr.io/mlflow/mlflow:v2.22.0` | 5000 | 400 Mo | `core` |
+| MySQL | `mysql:8.4` | 3307 (interne 3306) | 700 Mo | `core` |
+| MLflow | `ghcr.io/mlflow/mlflow:v2.22.0` | 5050 (interne 5000) | 400 Mo | `core` |
 | Grafana | `grafana/grafana:11.5.0` | 3000 | 250 Mo | `core` |
 | Airflow (LocalExecutor, SQLite) | `apache/airflow:2.10.5` + image custom | 8081 | 900 Mo | `orchestration` |
 
-**Total cœur ≈ 3,65 Go**, **+0,9 Go** avec Airflow. Le port **8080 est volontairement libre** (Jenkins déjà présent sur l'hôte).
+**Total cœur ≈ 3,65 Go**, **+0,9 Go** avec Airflow. Les ports hôte **5000, 3306 et 8080 sont évités** (déjà utilisés sur la machine) ; les ports internes des conteneurs restent standards.
 
 Choix techniques :
 - **Spark 4.2.0** : image custom ajoutant `mlflow`, `scikit-learn`, `pandas`, `pyarrow`, `pymysql` pour charger `@production` et écrire dans MySQL.
