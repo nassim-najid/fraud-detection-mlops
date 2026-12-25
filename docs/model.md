@@ -31,15 +31,15 @@ Ces features sont **strictement intrinsèques à chaque transaction** : aucune s
 
 | Paramètre | Valeur retenue |
 |---|---|
-| `n_estimators` | 250 |
-| `max_depth` | 11 |
-| `min_samples_leaf` | 7 |
-| `max_features` | 0,5 |
-| Seuil d'alerte | 0,7870 (F1 validation 0,906 ; precision 0,879 ; recall 0,935) |
+| `n_estimators` | 150 |
+| `max_depth` | 12 |
+| `min_samples_leaf` | 13 |
+| `max_features` | sqrt |
+| Seuil d'alerte | 0,7511 (F1 validation 0,899 ; precision 0,866 ; recall 0,935) |
 
 ## Métriques et quality gate
 
-La **PR-AUC** est la métrique de référence : avec ~2 % de fraudes, l'accuracy ou la ROC-AUC masqueraient les fausses alertes. Le hasard donne une PR-AUC égale au taux de fraude (0,019 sur le test), contre **0,8676** pour le modèle retenu.
+La **PR-AUC** est la métrique de référence : avec ~2 % de fraudes, l'accuracy ou la ROC-AUC masqueraient les fausses alertes. Le hasard donne une PR-AUC égale au taux de fraude (0,019 sur le test), contre **0,8578** pour le modèle retenu.
 
 Le seuil est configuré dans `config/quality_gate.json` : **PR-AUC de test minimale = 0,84** (environ 3 points sous le run de référence). `src/quality_gate.py` lit `test_pr_auc` du run MLflow et :
 - si `test_pr_auc >= 0,84` : promeut la version correspondante vers l'alias `@production` ;
@@ -47,7 +47,7 @@ Le seuil est configuré dans `config/quality_gate.json` : **PR-AUC de test minim
 
 Le test n'étant évalué qu'une seule fois après le réglage, il n'est jamais utilisé pour choisir les hyperparamètres ou le seuil.
 
-Run de référence promu : `fraud-detector` version **5** (`bc8e61055740407c874b94bfe35e3ca2`, Random Forest ; PR-AUC validation 0,9660, test 0,8676).
+Run de référence promu : `fraud-detector` version **6** (`1c2d865f1a7c4baf94351f5a11cd224a`, Random Forest ; PR-AUC validation 0,9648, test 0,8578).
 
 ## Données de dérive
 

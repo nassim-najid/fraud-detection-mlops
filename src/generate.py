@@ -18,9 +18,9 @@ import numpy as np
 import pandas as pd
 
 DEFAULT_SEED = 42
-COUNTRIES = ["FR", "DE", "BE", "CH", "ES", "IT", "GB", "US", "NL", "LU"]
+COUNTRIES = ["FR", "DE", "BE", "CH", "ES", "IT", "GB", "US", "NL", "MA"]
 COUNTRY_WEIGHTS = [0.62, 0.06, 0.05, 0.04, 0.05, 0.04, 0.05, 0.04, 0.03, 0.02]
-DRIFT_COUNTRIES = ["ZL", "XK", "AQ"]
+DRIFT_COUNTRIES = ["BR", "TR", "CA"]
 MERCHANTS = [
     "alimentation", "carburant", "electronique", "voyage",
     "luxe", "sante", "transport", "divertissement",
@@ -73,7 +73,7 @@ def generate_transactions(
     if fraud_idx.size:
         amount[fraud_idx] *= rng.uniform(4.0, 12.0, size=fraud_idx.size)
         marchands[fraud_idx] = rng.choice(FRAUD_MERCHANTS, size=fraud_idx.size)
-        rare_pool = DRIFT_COUNTRIES if drift else ["US", "GB", "LU", "NL"]
+        rare_pool = DRIFT_COUNTRIES if drift else ["US", "GB", "NL", "MA"]
         pays[fraud_idx] = rng.choice(rare_pool, size=fraud_idx.size)
 
     amount = np.round(np.clip(amount, 1.0, 50000.0), 2)
