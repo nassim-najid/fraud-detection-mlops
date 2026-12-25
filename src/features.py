@@ -4,10 +4,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from generate import COUNTRIES, MERCHANTS
+from generate import CATEGORY_TYPICAL_MAD, COUNTRIES, MERCHANTS
 
 FEATURE_COLUMNS = [
     "amount_log",
+    "amount_ratio_log",
     "heure",
     "nuit",
     "weekend",
@@ -23,12 +24,15 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     Les pays inconnus (dérive) sont représentés par `pays_connu = 0` et des
     indicateurs pays à zéro, ce qui permet au modèle de continuer à scorer.
     """
-    amount = df["amount"].to_numpy(dtype=float)
+    amount = df["amount_mad"].to_numpy(dtype=float)
     heure = df["heure"].to_numpy(dtype=int)
     timestamps = pd.to_datetime(df["timestamp"], utc=True, format="ISO8601")
 
     features = pd.DataFrame(index=df.index)
+    typical = df["marchand"].map(CATEGORY_TYPICAL_MAD).to_numpy(dtype=float)
+    typical = np.where(np.isfinite(typical) & (typical > 0), typical, 1.0)
     features["amount_log"] = np.log1p(amount)
+    features["amount_ratio_log"] = np.log1p(amount / typical)
     features["heure"] = heure.astype(float)
     features["nuit"] = ((heure < 6) | (heure > 22)).astype(float)
     features["weekend"] = (timestamps.dt.dayofweek >= 5).astype(float)

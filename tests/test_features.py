@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from features import FEATURE_COLUMNS, build_features
-from generate import generate_transactions
+from generate import COUNTRIES, generate_transactions
 
 
 def test_features_colonnes_fixes_et_sans_nan():
@@ -16,6 +16,6 @@ def test_features_colonnes_fixes_et_sans_nan():
 def test_pays_inconnu_est_traite_sans_erreur():
     df = generate_transactions(20, seed=42, drift=True)
     X = build_features(df)
-    inconnus = ~df["pays"].isin(["FR", "DE", "BE", "CH", "ES", "IT", "GB", "US", "NL", "LU"])
+    inconnus = ~df["pays"].isin(COUNTRIES)
     assert inconnus.any()
     assert (X.loc[inconnus, "pays_connu"] == 0).all()

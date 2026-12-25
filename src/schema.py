@@ -19,7 +19,7 @@ TransactionSchema = pa.DataFrameSchema(
                 error="horodatage ISO-8601 UTC attendu",
             ),
         ),
-        "amount": pa.Column(
+        "amount_mad": pa.Column(
             dtype=float,
             nullable=False,
             checks=[

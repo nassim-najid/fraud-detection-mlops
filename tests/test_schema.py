@@ -15,7 +15,7 @@ def test_schema_valide_les_transactions_generees(drift):
 
 def test_schema_rejette_un_montant_negatif():
     df = generate_transactions(20, seed=42)
-    df.loc[0, "amount"] = -5.0
+    df.loc[0, "amount_mad"] = -5.0
     with pytest.raises(SchemaErrors):
         validate_transactions(df)
 

@@ -28,7 +28,7 @@ def test_mode_derive_nouveaux_pays_et_montants_plus_eleves():
 
     assert set(base["pays"]).isdisjoint(DRIFT_COUNTRIES)
     assert set(DRIFT_COUNTRIES).issubset(set(drift["pays"]))
-    assert drift["amount"].mean() > base["amount"].mean() * 1.5
+    assert drift["amount_mad"].mean() > base["amount_mad"].mean() * 1.5
 
 
 def test_flux_bascule_en_derive_a_partir_du_seuil():
@@ -43,3 +43,10 @@ def test_flux_bascule_en_derive_a_partir_du_seuil():
 def test_n_negatif_leve_une_erreur():
     with pytest.raises(ValueError):
         generate_transactions(-1)
+
+
+def test_flux_utilise_une_horodatage_actuelle():
+    records = list(iter_transactions(20, seed=42))
+    timestamps = pd.to_datetime([r["timestamp"] for r in records], utc=True)
+    now = pd.Timestamp.now(tz="UTC")
+    assert (now - timestamps).total_seconds().max() < 300
