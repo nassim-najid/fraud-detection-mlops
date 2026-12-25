@@ -18,7 +18,8 @@ Le déséquilibre des classes est traité par `class_weight="balanced_subsample"
 
 `src/features.py` produit une matrice à colonnes fixes partagée à l'identique par l'entraînement et le scoring en flux :
 
-- `amount_log` : `log1p(amount)`
+- `amount_log` : `log1p(amount_mad)`
+- `amount_ratio_log` : montant relatif à la valeur typique de la catégorie en MAD
 - `heure`, `nuit` (22 h – 6 h), `weekend`
 - `pays_connu` : indicateur d'appartenance aux pays d'entraînement
 - One-hot des pays connus et des marchands
@@ -31,15 +32,15 @@ Ces features sont **strictement intrinsèques à chaque transaction** : aucune s
 
 | Paramètre | Valeur retenue |
 |---|---|
-| `n_estimators` | 150 |
-| `max_depth` | 12 |
-| `min_samples_leaf` | 13 |
-| `max_features` | sqrt |
-| Seuil d'alerte | 0,7511 (F1 validation 0,899 ; precision 0,866 ; recall 0,935) |
+| `n_estimators` | réglé par Optuna |
+| `max_depth` | réglé par Optuna |
+| `min_samples_leaf` | réglé par Optuna |
+| `max_features` | réglé par Optuna |
+| Seuil d'alerte | stocké dans `config/alert_threshold.json` après optimisation sur la validation |
 
 ## Métriques et quality gate
 
-La **PR-AUC** est la métrique de référence : avec ~2 % de fraudes, l'accuracy ou la ROC-AUC masqueraient les fausses alertes. Le hasard donne une PR-AUC égale au taux de fraude (0,019 sur le test), contre **0,8578** pour le modèle retenu.
+La **PR-AUC** est la métrique de référence : avec ~2 % de fraudes, l'accuracy ou la ROC-AUC masqueraient les fausses alertes. Le hasard donne une PR-AUC proche du taux de fraude observé sur le test ; les valeurs du dernier modèle sont disponibles dans MLflow.
 
 Le seuil est configuré dans `config/quality_gate.json` : **PR-AUC de test minimale = 0,84** (environ 3 points sous le run de référence). `src/quality_gate.py` lit `test_pr_auc` du run MLflow et :
 - si `test_pr_auc >= 0,84` : promeut la version correspondante vers l'alias `@production` ;
@@ -47,7 +48,7 @@ Le seuil est configuré dans `config/quality_gate.json` : **PR-AUC de test minim
 
 Le test n'étant évalué qu'une seule fois après le réglage, il n'est jamais utilisé pour choisir les hyperparamètres ou le seuil.
 
-Run de référence promu : `fraud-detector` version **6** (`1c2d865f1a7c4baf94351f5a11cd224a`, Random Forest ; PR-AUC validation 0,9648, test 0,8578).
+La promotion est appliquée uniquement lorsque le dernier modèle satisfait `config/quality_gate.json`. Le run MLflow courant conserve les métriques de validation, de test et l'identifiant de version enregistrée.
 
 ## Données de dérive
 
@@ -70,4 +71,4 @@ Le scoring en flux charge le modèle via `models:/fraud-detector@production` et 
 
 ## Limite connue
 
-Le jeu de données étant synthétique, le label `is_fraud` accompagne aussi les transactions du flux : il sert à évaluer le comportement en production et à piloter le contrôle de dérive. Dans un système bancaire réel, ce label n'est pas disponible au moment du scoring ; seul le score serait émis immédiatement.
+Dans ce projet synthétique, le label `is_fraud` accompagne chaque transaction et permet l'entraînement, l'évaluation hors ligne et le suivi de dérive. Dans un système bancaire réel, ce label ne serait connu qu'après confirmation de la fraude ou du cas normal (confirmation client, analyse, contestation) et ne devrait pas être utilisé comme feature au moment du scoring.

@@ -53,7 +53,7 @@ Le générateur produit des transactions synthétiques reproductibles (graine `4
 |---|---|---|
 | `transaction_id` | string | Identifiant unique |
 | `timestamp` | datetime | Horodatage de la transaction |
-| `amount` | float | Montant (EUR) |
+| `amount_mad` | float | Montant (MAD) |
 | `marchand` | string | Catégorie / marchand |
 | `pays` | string | Pays de la transaction |
 | `heure` | int | Heure extraite (0–23) |
@@ -119,18 +119,31 @@ La dérive est injectée **manuellement** via `--drift`, de façon contrôlée. 
 - **Action** : promotion de l'alias `@production` uniquement si `PR-AUC >= seuil` ; sinon le modèle en production reste inchangé.
 - **Latence** : trigger micro-batch de **1 s** + mesure de la latence de bout en bout (génération → écriture MySQL) exposée dans Grafana.
 
-## 6. Couverture fonctionnelle
+## 6. Organisation du dépôt
 
-La documentation présente deux volets — **Pipeline Big Data** et **Modèle et suivi** — sans découpage du code selon ces volets : les scripts sont rangés par fonction (`src/`, `dags/`, `infra/`, `dashboards/`, `.github/workflows/`).
-
-| Volet | Éléments couverts |
+| Chemin | Contenu |
 |---|---|
-| Pipeline Big Data | Génération reproductible, ingestion Kafka, streaming Spark, stockage MySQL, orchestration Airflow, versionnement DVC |
-| Modèle et suivi | Validation Pandera, features, entraînement, PR-AUC, quality gate, registre MLflow, détection de dérive Evidently |
-| Exploitation | Dashboards Grafana, mesures de latence, intégration continue |
+| `src/` | Code Python principal : génération des transactions, validation Pandera, construction des features, tuning, entraînement, quality gate, détection de dérive, streaming Spark et accès MySQL |
+| `dags/` | DAG Airflow orchestrant la génération d'un lot, Evidently, le réentraînement conditionnel et le quality gate |
+| `infra/` | Définitions Docker Compose, images custom Spark/Airflow, dépendances Spark/Airflow et schéma SQL MySQL |
+| `dashboards/` | Provisionnement Grafana et requêtes du tableau de bord temps réel |
+| `config/` | Hyperparamètres, seuil d'alerte, seuil de qualité et paramètres versionnés du modèle |
+| `data/` | Jeu de données de référence suivi par DVC ; le fichier CSV est conservé localement et son fichier `.dvc` est suivi par Git |
+| `tests/` | Tests pytest couvrant la génération, le schéma, les features, la dérive et les fonctions du pipeline |
+| `docs/` | Documentation d'architecture et de modélisation |
+| `.github/workflows/` | Workflow GitHub Actions exécutant les tests, la validation des données, l'entraînement et les contrôles qualité/dérive |
+
+À la racine du dépôt :
+
+- `README.md` décrit l'installation, les commandes principales et les usages opérationnels.
+- `docker-compose.yml` centralise les services, profils, ports et limites mémoire.
+- `requirements.txt` fixe les dépendances Python locales.
+- `pytest.ini` configure la découverte des tests.
+- `.dvc/` et `.dvcignore` configurent le versionnement des données avec DVC.
+- `.gitignore` exclut les données locales volumineuses, les artefacts MLflow, les logs, checkpoints et rapports générés.
 
 ## 7. Hypothèses et limites
 
 - Données **entièrement synthétiques** : aucune donnée bancaire réelle, aucune donnée personnelle.
-- Le label `is_fraud` est présent dans le flux pour l'évaluation et le contrôle de dérive ; dans un système réel il ne serait pas disponible au moment du scoring (à documenter dans `docs/model.md`).
+- Dans ce projet synthétique, le label `is_fraud` accompagne chaque transaction et permet l'entraînement, l'évaluation hors ligne et le suivi de dérive. Dans un système réel, ce label ne serait connu qu'après confirmation de la fraude ou du cas normal (confirmation client, analyse, contestation) et ne devrait pas être utilisé comme feature au moment du scoring.
 - Le scoring repose sur un micro-batch Spark de 1 s : compromis entre latence < 2 s et simplicité opérationnelle.

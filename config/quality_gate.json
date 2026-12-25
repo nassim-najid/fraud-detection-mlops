@@ -1,5 +1,5 @@
 {
   "metric": "test_pr_auc",
   "min_pr_auc": 0.84,
-  "comment": "Seuil fixe a 0,84, environ 3 points sous la PR-AUC de test du run de reference (0,8676, decoupage temporel 70/15/15). Le test n'est evalue qu'une seule fois, apres reglage sur la validation."
+  "comment": "Seuil fixe a 0,84 sur la PR-AUC de test, apres reglage exclusif sur la validation temporelle 70/15/15."
 }
