@@ -4,7 +4,7 @@ USE fraud;
 CREATE TABLE IF NOT EXISTS predictions (
     transaction_id VARCHAR(64) NOT NULL PRIMARY KEY,
     timestamp_utc DATETIME NOT NULL,
-    amount DECIMAL(10, 2) NOT NULL,
+    amount_mad DECIMAL(10, 2) NOT NULL,
     marchand VARCHAR(64) NOT NULL,
     pays CHAR(2) NOT NULL,
     heure TINYINT NOT NULL,

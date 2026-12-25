@@ -96,7 +96,7 @@
       "datasource": { "type": "mysql", "uid": "mysql-fraud" },
       "targets": [
         {
-          "rawSql": "SELECT transaction_id, timestamp_utc, amount, marchand, pays, ROUND(fraud_probability, 3) AS probabilite, model_version FROM fraud.predictions WHERE alert = 1 ORDER BY created_at DESC LIMIT 50",
+          "rawSql": "SELECT transaction_id, timestamp_utc, amount_mad, marchand, pays, ROUND(fraud_probability, 3) AS probabilite, model_version FROM fraud.predictions WHERE alert = 1 ORDER BY created_at DESC LIMIT 50",
           "format": "table",
           "refId": "A"
         }

@@ -29,7 +29,7 @@ from features import build_features
 EVENT_SCHEMA = StructType([
     StructField("transaction_id", StringType(), True),
     StructField("timestamp", StringType(), True),
-    StructField("amount", DoubleType(), True),
+    StructField("amount_mad", DoubleType(), True),
     StructField("marchand", StringType(), True),
     StructField("pays", StringType(), True),
     StructField("heure", IntegerType(), True),

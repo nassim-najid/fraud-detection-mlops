@@ -1,7 +1,7 @@
 import pandas as pd
 
 from drift import _extract_drift
-from generate import generate_transactions
+from generate import COUNTRIES, generate_transactions
 
 
 def test_extract_drift_lit_le_compteur_evidently():
@@ -24,5 +24,5 @@ def test_extract_drift_lit_le_compteur_evidently():
 def test_generation_drift_produit_pays_inconnus():
     ref = generate_transactions(200, seed=42, drift=False)
     cur = generate_transactions(200, seed=99, drift=True)
-    assert set(ref["pays"]).issubset({"FR","DE","BE","CH","ES","IT","GB","US","NL","MA"})
+    assert set(ref["pays"]).issubset(set(COUNTRIES))
     assert not set(cur["pays"]).issubset(set(ref["pays"]))

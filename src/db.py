@@ -6,7 +6,7 @@ import pymysql
 
 INSERT_PREDICTION = """
 INSERT INTO predictions
-    (transaction_id, timestamp_utc, amount, marchand, pays, heure,
+    (transaction_id, timestamp_utc, amount_mad, marchand, pays, heure,
      is_fraud, fraud_probability, alert, model_version)
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 ON DUPLICATE KEY UPDATE
@@ -31,8 +31,16 @@ def build_prediction_rows(
 ) -> tuple[list[tuple], tuple]:
     """Prépare les lignes `predictions` et la ligne de `metrics` d'un lot."""
     now_ts = now if now is not None else pd.Timestamp.now(tz="UTC")
+    if now_ts.tzinfo is None:
+        now_ts = now_ts.tz_localize("UTC")
+    else:
+        now_ts = now_ts.tz_convert("UTC")
+
     event_ts = pd.to_datetime(pdf["timestamp"], utc=True, format="ISO8601")
-    latency_ms = ((now_ts - event_ts).dt.total_seconds() * 1000.0).clip(lower=0.0)
+    event_ts = pd.to_datetime(event_ts, utc=True)
+
+    latency_ms = ((now_ts - event_ts).dt.total_seconds() * 1000.0)
+    latency_ms = latency_ms.where(latency_ms.notna(), 0.0).clip(lower=0.0)
     sql_timestamps = event_ts.dt.strftime("%Y-%m-%d %H:%M:%S")
     alerts = (probabilities >= alert_threshold).astype(int)
 
@@ -40,7 +48,7 @@ def build_prediction_rows(
         (
             str(row.transaction_id),
             ts_sql,
-            float(row.amount),
+            float(row.amount_mad),
             str(row.marchand),
             str(row.pays),
             int(row.heure),
