@@ -25,9 +25,7 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     """
     amount = df["amount"].to_numpy(dtype=float)
     heure = df["heure"].to_numpy(dtype=int)
-    timestamps = pd.to_datetime(
-        df["timestamp"], utc=True, format="%Y-%m-%dT%H:%M:%SZ"
-    )
+    timestamps = pd.to_datetime(df["timestamp"], utc=True, format="ISO8601")
 
     features = pd.DataFrame(index=df.index)
     features["amount_log"] = np.log1p(amount)

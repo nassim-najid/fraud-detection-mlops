@@ -100,6 +100,8 @@ services:
       PYTHONPATH: /app/src
       MLFLOW_TRACKING_URI: http://mlflow:5000
       SPARK_DRIVER_MEMORY: 1200m
+      SPARK_HOME: /opt/spark
+      PATH: /opt/spark/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     volumes:
       - ./:/app
     working_dir: /app
