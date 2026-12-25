@@ -32,9 +32,9 @@ Les transactions arrivent en continu, sont enrichies et scorées en moins de 2 s
 
 ## Stack et contraintes
 
-Tous les composants sont open source et gratuits, déployés via Docker Compose sur Ubuntu 24.04. Les profils Compose permettent de démarrer uniquement les services nécessaires sur une machine à 8 Go de RAM.
+Tous les composants sont open source et déployés via Docker Compose. Les profils Compose permettent de démarrer uniquement les services nécessaires.
 
-Aucune donnée bancaire réelle n'est utilisée : l'ensemble des transactions est synthétique, généré avec une graine fixe. Le dépôt est privé.
+Aucune donnée bancaire réelle n'est utilisée : l'ensemble des transactions est synthétique, généré avec une graine fixe.
 
 ## Étapes de mise en place
 
@@ -84,6 +84,17 @@ Avec le service MLflow démarré (`docker compose --profile core up -d mlflow`, 
 
 Le détail des features, des métriques, du seuil PR-AUC et de la promotion `@production` figure dans [`docs/model.md`](docs/model.md).
 
+## Détection de dérive
+
+La dérive est mesurée avec Evidently en comparant un lot courant au jeu de référence (mêmes features que le modèle). Les données de dérive (pays réels non vus à l'entraînement `BR`, `TR`, `CA`, montants gonflés) sont générées à part.
+
+```bash
+.venv/bin/python src/generate.py batch --output data/drifted.csv --count 5000 --seed 99 --drift
+.venv/bin/python src/drift.py --reference data/transactions.csv --current data/drifted.csv --report reports/drift.html
+```
+
+La commande produit `reports/drift.html` et `reports/drift.json`, puis retourne le code `2` si au moins 10 % des colonnes dérivent (sinon `0`), ce qui permet de déclencher le réentraînement. Le seuil est réglable avec `--drift-share`.
+
 ## Flux temps réel
 
 ```bash
@@ -103,3 +114,14 @@ docker exec -d fraud-spark spark-submit \
 ```
 
 Les prédictions et alertes sont écrites dans MySQL (`localhost:3307`, base `fraud`), et les métriques de lot (débit, alertes, latence) dans la table `metrics`.
+
+## Orchestration et intégration continue
+
+Le DAG `fraud_detection_pipeline` (`dags/fraud_pipeline.py`) génère un lot courant, mesure la dérive avec Evidently, puis réentraîne le modèle et applique le quality gate uniquement si la dérive est détectée.
+
+```bash
+docker compose --profile core --profile orchestration up -d --build
+# Interface Airflow : http://localhost:8081
+```
+
+La CI GitHub Actions (`.github/workflows/ci.yml`) exécute les tests, la validation Pandera, un entraînement avec quality gate PR-AUC sur un suivi MLflow local, puis un contrôle de dérive Evidently.

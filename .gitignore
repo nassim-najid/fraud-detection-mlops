@@ -18,6 +18,7 @@ mlflow.db
 airflow.db
 airflow.logs/
 logs/
+reports/
 *.log
 checkpoints/
 

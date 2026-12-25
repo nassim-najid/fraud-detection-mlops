@@ -124,7 +124,9 @@ services:
       - ./dashboards:/etc/grafana/provisioning/dashboards:ro
 
   airflow:
-    image: apache/airflow:2.10.5
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.airflow
     profiles: [orchestration]
     container_name: fraud-airflow
     mem_limit: 900m
@@ -142,9 +144,12 @@ services:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
       AIRFLOW__CORE__ENABLE_XCOM_PICKLING: "false"
+      PYTHONPATH: /opt/airflow/project/src
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      PROJECT_DIR: /opt/airflow/project
     volumes:
       - ./dags:/opt/airflow/dags
-      - ./src:/opt/airflow/src
+      - ./:/opt/airflow/project
       - airflow_data:/opt/airflow
     command: ["bash", "-c", "airflow db migrate && airflow standalone"]
 

@@ -1,50 +1,46 @@
 # Architecture — Détection de fraude bancaire en temps réel
 
 > Objectif : produire une alerte de fraude sur un flux de transactions en moins de 2 secondes, avec un modèle de production versionné, contrôlé et réentraînable.
-> Stack 100 % open source, déployée par **Docker Compose** sur Ubuntu 24.04 (8 Go RAM).
-> Dépôt privé, sans dépendance à un service cloud payant.
+> Stack 100 % open source, déployée par **Docker Compose**.
 
 ## 1. Vue d'ensemble
 
 Le schéma distingue deux volets : le **traitement du flux et des données** (ingestion, streaming, stockage, orchestration) et le **travail sur le modèle** (validation, entraînement, registre, dérive).
 
 ```mermaid
-flowchart LR
+%%{init: {'flowchart': {'nodeSpacing': 16, 'rankSpacing': 22}}}%%
+flowchart TB
     subgraph SRC["Source de données"]
-        GEN["generate.py<br/>--seed 42 [--drift]<br/>montant, marchand, pays, heure"]
-        CSV["data/transactions.csv<br/>DVC (remote local)"]
+        GEN["generate.py<br/>seed 42 · --drift"]
+        CSV["transactions.csv<br/>DVC"]
     end
 
     subgraph BD["Pipeline Big Data"]
         KAFKA["Kafka KRaft<br/>topic: transactions"]
-        SPARK["Spark Structured Streaming<br/>trigger 1 s · scoring"]
-        MYSQL[("MySQL 8.4<br/>predictions · alerts · metrics")]
-        AIR["Airflow<br/>DAG réentraînement + drift check"]
+        SPARK["Spark Streaming<br/>trigger 1 s · scoring"]
+        MYSQL[("MySQL 8.4<br/>predictions · metrics")]
+        AIR["Airflow<br/>DAG dérive + réentraînement"]
     end
 
     subgraph ML["Modèle & surveillance"]
-        PAND["Pandera<br/>validation du schéma"]
-        TRAIN["train.py<br/>RF / GBT · PR-AUC"]
-        MLFLOW["MLflow Tracking + Registry<br/>alias @production"]
+        PAND["Pandera<br/>schéma"]
+        TRAIN["train.py<br/>PR-AUC"]
+        MLFLOW["MLflow<br/>@production"]
         GATE["quality_gate.py<br/>PR-AUC >= seuil"]
-        EVID["Evidently<br/>détection de dérive"]
+        EVID["Evidently<br/>dérive"]
     end
 
-    subgraph OBS["Surveillance & alertes"]
+    subgraph OBS["Supervision & CI"]
         GRAF["Grafana<br/>débit · alertes · latence"]
-        CI["GitHub Actions<br/>tests · Pandera · quality gate"]
+        CI["GitHub Actions<br/>tests · quality gate"]
     end
 
-    GEN -->|"mode batch"| CSV
-    GEN -->|"mode flux"| KAFKA
-    CSV --> PAND --> TRAIN
-    TRAIN -->|"run + métriques"| MLFLOW
-    MLFLOW --> GATE -->|"promotion"| MLFLOW
+    GEN -->|"batch"| CSV --> PAND --> TRAIN
+    GEN -->|"flux"| KAFKA --> SPARK --> MYSQL --> GRAF
+    TRAIN --> MLFLOW --> GATE -->|"promotion"| MLFLOW
     MLFLOW -->|"charge @production"| SPARK
-    KAFKA --> SPARK --> MYSQL --> GRAF
-    MYSQL -->|"fenêtre récente"| EVID
-    EVID -->|"alerte"| AIR
-    AIR -->|"réentraîne si dérive"| TRAIN
+    GEN -->|"lot courant"| EVID -->|"alerte"| AIR --> TRAIN
+    CSV -.->|"référence"| EVID
     CI --> PAND
     CI --> GATE
 ```
@@ -65,11 +61,11 @@ Le générateur produit des transactions synthétiques reproductibles (graine `4
 
 **Mode dérive (`--drift`)** : apparition de pays absents de l'entraînement et hausse marquée des montants.
 
-## 3. Services, versions, ports et budget mémoire
+## 3. Services, versions, ports et limites mémoire
 
-Les services sont regroupés en **profils Compose** pour ne jamais dépasser le budget RAM de la machine (~8 Go au total).
+Les services sont regroupés en **profils Compose** afin de démarrer uniquement les composants nécessaires. Chaque conteneur dispose d'une limite mémoire explicite.
 
-| Service | Image | Port | RAM plafond | Profil |
+| Service | Image | Port | Limite mémoire | Profil |
 |---|---|---|---|---|
 | Kafka (KRaft, noeud unique) | `apache/kafka:3.9.0` | 9092 | 900 Mo | `core` |
 | Spark (driver `local[2]`) | `apache/spark:4.2.0` + image custom | 4040 | 1 400 Mo | `core` |
@@ -78,7 +74,7 @@ Les services sont regroupés en **profils Compose** pour ne jamais dépasser le 
 | Grafana | `grafana/grafana:11.5.0` | 3000 | 250 Mo | `core` |
 | Airflow (LocalExecutor, SQLite) | `apache/airflow:2.10.5` + image custom | 8081 | 900 Mo | `orchestration` |
 
-**Total cœur ≈ 3,65 Go**, **+0,9 Go** avec Airflow. Les ports hôte **5000, 3306 et 8080 sont évités** (déjà utilisés sur la machine) ; les ports internes des conteneurs restent standards.
+Les ports exposés sur l'hôte sont **9092, 4040, 3307, 5050, 3000 et 8081** ; les ports internes des conteneurs restent standards.
 
 Choix techniques :
 - **Spark 4.2.0** : image custom ajoutant `mlflow`, `scikit-learn`, `pandas`, `pyarrow`, `pymysql` pour charger `@production` et écrire dans MySQL.
@@ -89,6 +85,7 @@ Choix techniques :
 ## 4. Scénario de dérive et réentraînement
 
 ```mermaid
+%%{init: {'sequence': {'diagramMarginX': 30, 'actorMargin': 45, 'messageMargin': 30}}}%%
 sequenceDiagram
     participant G as generate.py --drift
     participant K as Kafka
@@ -101,7 +98,7 @@ sequenceDiagram
     G->>K: nouveaux pays + montants élevés
     K->>S: transactions
     S->>M: prédictions / alertes / latence
-    E->>M: lit référence vs fenêtre récente
+    E->>E: compare référence vs lot courant
     E-->>E: dataset_drift = true
     E->>T: déclenche réentraînement
     T->>R: nouveau run + PR-AUC
@@ -113,7 +110,7 @@ sequenceDiagram
     end
 ```
 
-La dérive est injectée **manuellement** via `--drift`, de façon contrôlée. Le DAG Airflow combine réentraînement planifié et `drift check` Evidently, avec réentraînement conditionnel si l'alerte se déclenche.
+La dérive est injectée **manuellement** via `--drift`, de façon contrôlée. Le DAG Airflow (`dags/fraud_pipeline.py`) génère un lot courant, lance le `drift check` Evidently (`src/drift.py`, code `2` si la part de colonnes dérivées dépasse `--drift-share`) puis réentraîne et applique le quality gate de façon conditionnelle.
 
 ## 5. Quality gate
 

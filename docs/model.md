@@ -51,7 +51,7 @@ Run de référence promu : `fraud-detector` version **6** (`1c2d865f1a7c4baf9435
 
 ## Données de dérive
 
-Les données générées avec `--drift` (nouveaux pays, montants élevés) sont **gardées à part** du jeu de référence. Elles servent à mesurer la dérive avec Evidently et à déclencher un réentraînement, sans jamais être mélangées aux jeux d'entraînement/validation/test de référence.
+Les données générées avec `--drift` (nouveaux pays réels non vus à l'entraînement : `BR`, `TR`, `CA`, montants gonflés) sont **gardées à part** du jeu de référence. Elles servent à mesurer la dérive avec Evidently (`src/drift.py`, rapport HTML/JSON, code de sortie `2` si la part de colonnes dérivées atteint le seuil `--drift-share`, par défaut 0,10) et à déclencher un réentraînement, sans jamais être mélangées aux jeux d'entraînement/validation/test de référence.
 
 ## Commandes
 
