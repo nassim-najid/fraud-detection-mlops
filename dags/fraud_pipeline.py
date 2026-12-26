@@ -72,6 +72,14 @@ def should_retrain(**context) -> bool:
     return True
 
 
+def _extract_json(stdout: str) -> dict:
+    start = stdout.rfind("{")
+    if start < 0:
+        raise ValueError(f"JSON introuvable dans la sortie: {stdout[-500:]}")
+    payload, _ = json.JSONDecoder().raw_decode(stdout[start:])
+    return payload
+
+
 def retrain_model(**context):
     result = _run([
         PYTHON, str(SRC / "train.py"),
@@ -80,9 +88,7 @@ def retrain_model(**context):
         "--params", str(PROJECT_DIR / "config/best_params.json"),
         "--run-name", f"airflow-{datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')}",
     ])
-    # extract run_id from JSON output
-    start = result.stdout.rfind("{")
-    payload = json.loads(result.stdout[start:])
+    payload = _extract_json(result.stdout)
     context["ti"].xcom_push(key="run_id", value=payload["run_id"])
     print(f"run_id={payload['run_id']}")
     return payload["run_id"]
