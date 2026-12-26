@@ -52,7 +52,7 @@ Les services sont regroupés en **profils Compose** afin de démarrer uniquement
 | MySQL | `mysql:8.4` | 3307 (interne 3306) | 700 Mo | `core` |
 | MLflow | `ghcr.io/mlflow/mlflow:v2.22.0` | 5050 (interne 5000) | 400 Mo | `core` |
 | Grafana | `grafana/grafana:11.5.0` | 3000 | 250 Mo | `core` |
-| Airflow (LocalExecutor, SQLite) | `apache/airflow:2.10.5` + image custom | 8081 | 900 Mo | `orchestration` |
+| Airflow (SequentialExecutor, SQLite) | `apache/airflow:2.10.5` + image custom | 8081 | 900 Mo | `orchestration` |
 
 Les ports exposés sur l'hôte sont **9092, 4040, 3307, 5050, 3000 et 8081** ; les ports internes des conteneurs restent standards.
 
