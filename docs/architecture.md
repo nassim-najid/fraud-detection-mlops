@@ -5,44 +5,24 @@
 
 ## 1. Vue d'ensemble
 
-Le schéma distingue deux volets : le **traitement du flux et des données** (ingestion, streaming, stockage, orchestration) et le **travail sur le modèle** (validation, entraînement, registre, dérive).
+Le schéma distingue deux volets : le **traitement du flux et des données** (ingestion, streaming, stockage, surveillance) et le **cycle MLOps du modèle** (validation, entraînement, registre, suivi de dérive).
 
 ```mermaid
-%%{init: {'flowchart': {'nodeSpacing': 16, 'rankSpacing': 22}}}%%
-flowchart TB
-    subgraph SRC["Source de données"]
-        GEN["generate.py<br/>seed 42 · --drift"]
-        CSV["transactions.csv<br/>DVC"]
-    end
+flowchart LR
+    G["Générateur<br/>seed 42 · dérive"] --> K["Kafka"]
+    K --> S["Spark Streaming"]
+    S --> M[("MySQL<br/>prédictions · métriques")]
+    M --> GA["Grafana"]
 
-    subgraph BD["Pipeline Big Data"]
-        KAFKA["Kafka KRaft<br/>topic: transactions"]
-        SPARK["Spark Streaming<br/>trigger 1 s · scoring"]
-        MYSQL[("MySQL 8.4<br/>predictions · metrics")]
-        AIR["Airflow<br/>DAG dérive + réentraînement"]
-    end
+    G -->|jeu de référence| D["DVC · Pandera"]
+    D --> T["Train + Optuna"]
+    T --> ML["MLflow<br/>@production"]
+    ML -->|modèle| S
 
-    subgraph ML["Modèle & surveillance"]
-        PAND["Pandera<br/>schéma"]
-        TRAIN["train.py<br/>PR-AUC"]
-        MLFLOW["MLflow<br/>@production"]
-        GATE["quality_gate.py<br/>PR-AUC >= seuil"]
-        EVID["Evidently<br/>dérive"]
-    end
-
-    subgraph OBS["Supervision & CI"]
-        GRAF["Grafana<br/>débit · alertes · latence"]
-        CI["GitHub Actions<br/>tests · quality gate"]
-    end
-
-    GEN -->|"batch"| CSV --> PAND --> TRAIN
-    GEN -->|"flux"| KAFKA --> SPARK --> MYSQL --> GRAF
-    TRAIN --> MLFLOW --> GATE -->|"promotion"| MLFLOW
-    MLFLOW -->|"charge @production"| SPARK
-    GEN -->|"lot courant"| EVID -->|"alerte"| AIR --> TRAIN
-    CSV -.->|"référence"| EVID
-    CI --> PAND
-    CI --> GATE
+    E["Evidently"] -->|dérive| A["Airflow"]
+    A -->|réentraînement| T
+    G -->|lot courant| E
+    CI["GitHub Actions"] --> T
 ```
 
 ## 2. Contrat de données
@@ -85,28 +65,22 @@ Choix techniques :
 ## 4. Scénario de dérive et réentraînement
 
 ```mermaid
-%%{init: {'sequence': {'diagramMarginX': 30, 'actorMargin': 45, 'messageMargin': 30}}}%%
 sequenceDiagram
-    participant G as generate.py --drift
-    participant K as Kafka
-    participant S as Spark Streaming
-    participant M as MySQL
-    participant E as Evidently (Airflow)
-    participant T as train.py + quality_gate
-    participant R as MLflow Registry
+    participant G as Générateur
+    participant E as Evidently
+    participant A as Airflow
+    participant T as Entraînement
+    participant ML as MLflow
 
-    G->>K: nouveaux pays + montants élevés
-    K->>S: transactions
-    S->>M: prédictions / alertes / latence
-    E->>E: compare référence vs lot courant
-    E-->>E: dataset_drift = true
-    E->>T: déclenche réentraînement
-    T->>R: nouveau run + PR-AUC
+    G->>E: lot courant
+    E->>E: compare avec le jeu de référence
+    E->>A: dérive détectée
+    A->>T: déclenche le réentraînement
+    T->>ML: nouvelle PR-AUC
     alt PR-AUC >= seuil
-        T->>R: promeut alias @production
-        S->>R: recharge @production au redémarrage
+        ML->>ML: promeut @production
     else PR-AUC < seuil
-        T-->>R: conserve @production précédent
+        ML->>ML: conserve le modèle actuel
     end
 ```
 

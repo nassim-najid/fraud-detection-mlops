@@ -54,20 +54,15 @@ La promotion est appliquée uniquement lorsque le dernier modèle satisfait `con
 
 Les données générées avec `--drift` (nouveaux pays réels non vus à l'entraînement : `BR`, `TR`, `CA`, montants gonflés) sont **gardées à part** du jeu de référence. Elles servent à mesurer la dérive avec Evidently (`src/drift.py`, rapport HTML/JSON, code de sortie `2` si la part de colonnes dérivées atteint le seuil `--drift-share`, par défaut 0,10) et à déclencher un réentraînement, sans jamais être mélangées aux jeux d'entraînement/validation/test de référence.
 
-## Commandes
+## Cycle d'entraînement et de promotion
 
-```bash
-# 1. Réglage Optuna sur la validation + seuil d'alerte
-.venv/bin/python src/tune.py --model rf --trials 15
+Le cycle est composé de trois étapes :
 
-# 2. Entraînement final (70/15/15), suivi MLflow et évaluation unique sur le test
-.venv/bin/python src/train.py --model rf --params config/best_params.json --run-name ma-session
+1. **Réglage** : `src/tune.py` optimise les hyperparamètres avec Optuna sur la validation et sélectionne le seuil d'alerte.
+2. **Entraînement** : `src/train.py` entraîne sur les données les plus anciennes, évalue sur la validation puis sur le test selon le découpage 70/15/15.
+3. **Promotion** : `src/quality_gate.py` compare la PR-AUC de test au seuil configuré avant toute attribution de l'alias `@production`.
 
-# 3. Quality gate sur test_pr_auc et promotion @production
-.venv/bin/python src/quality_gate.py --run-id <RUN_ID>
-```
-
-Le scoring en flux charge le modèle via `models:/fraud-detector@production` et le seuil depuis `config/alert_threshold.json`. Lorsqu'une nouvelle version est promue, le job de streaming la recharge au redémarrage.
+Le scoring en flux charge le modèle via `models:/fraud-detector@production` et lit le seuil depuis `config/alert_threshold.json`. Lorsqu'une nouvelle version est promue, le job de streaming la recharge au redémarrage.
 
 ## Limite connue
 
