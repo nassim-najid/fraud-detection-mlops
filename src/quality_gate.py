@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Contrôle qualité PR-AUC sur la validation et promotion de @production dans MLflow.
+"""Contrôle qualité PR-AUC sur le test et promotion de @production dans MLflow.
 
-Le jeu de test reste intact : il sert uniquement à l'évaluation finale et
-n'intervient jamais dans la décision de promotion.
+La métrique de décision est définie dans config/quality_gate.json (test_pr_auc).
+Le jeu de test n'est utilisé qu'ici, après le réglage Optuna et du seuil sur la validation.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def load_config(path: str) -> dict:
 def check(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     threshold = args.min_pr_auc if args.min_pr_auc is not None else float(config["min_pr_auc"])
-    metric = args.metric or config.get("metric", "val_pr_auc")
+    metric = args.metric or config.get("metric", "test_pr_auc")
     mlflow.set_tracking_uri(args.tracking_uri)
     client = MlflowClient()
 
@@ -66,7 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--model-name", default=DEFAULT_MODEL_NAME)
     parser.add_argument("--tracking-uri", default=os.getenv("MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI))
-    parser.add_argument("--metric", default=None, help="metrique de decision (defaut: val_pr_auc)")
+    parser.add_argument("--metric", default=None, help="metrique de decision (defaut: test_pr_auc)")
     parser.add_argument("--min-pr-auc", type=float, default=None)
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     return parser
