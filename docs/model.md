@@ -9,8 +9,8 @@
 | Jeu | Période | Rôle |
 |---|---|---|
 | Entraînement (70 %) | 14 000 les plus anciennes | Ajustement du modèle |
-| Validation (15 %) | 3 000 suivantes (~62 fraudes) | Réglage Optuna des hyperparamètres et choix du seuil d'alerte |
-| Test (15 %) | 3 000 les plus récentes (~57 fraudes) | Évaluation **unique** pour le quality gate PR-AUC |
+| Validation (15 %) | 3 000 suivantes (~115 fraudes) | Réglage Optuna, choix du seuil d'alerte et quality gate |
+| Test (15 %) | 3 000 les plus récentes (~52 fraudes) | Évaluation **unique** de reporting (jamais utilisé par le quality gate) |
 
 Le déséquilibre des classes est traité par `class_weight="balanced_subsample"` **uniquement sur le jeu d'entraînement**. Aucune technique de rééchantillonnage n'est appliquée à la validation ou au test.
 
@@ -40,19 +40,31 @@ Ces features sont **strictement intrinsèques à chaque transaction** : aucune s
 
 ## Métriques et quality gate
 
-La **PR-AUC** est la métrique de référence : avec ~2 % de fraudes, l'accuracy ou la ROC-AUC masqueraient les fausses alertes. Le hasard donne une PR-AUC proche du taux de fraude observé sur le test ; les valeurs du dernier modèle sont disponibles dans MLflow.
+La **PR-AUC** est la métrique de référence : avec ~2 % de fraudes, l'accuracy ou la ROC-AUC masqueraient les fausses alertes. Le hasard donne une PR-AUC proche du taux de fraude observé sur le test.
 
-Le seuil est configuré dans `config/quality_gate.json` : **PR-AUC de test minimale = 0,84** (environ 3 points sous le run de référence). `src/quality_gate.py` lit `test_pr_auc` du run MLflow et :
-- si `test_pr_auc >= 0,84` : promeut la version correspondante vers l'alias `@production` ;
+La version **v15** (`fraud-detector`, run `799e21195fd1460180aee422726a6137`) a les métriques suivantes sur le test de 3 000 transactions (52 fraudes) avec le seuil d'alerte 0,27 :
+
+| Métrique | Valeur |
+|---|---|
+| PR-AUC de test | 1,000 |
+| Précision | 1,000 |
+| Rappel | 0,981 |
+| F1 | 0,990 |
+| Matrice de confusion | TN 2 948, FP 0, FN 1, TP 51 |
+
+La **PR-AUC de validation** vaut 1,000 pour v15 (précision, rappel et F1 de validation à 1,000).
+
+Le seuil est configuré dans `config/quality_gate.json` : **PR-AUC de validation minimale = 0,90**. Ce seuil est fixé sous le score de validation de référence (1,00) et n'utilise jamais le test. `src/quality_gate.py` lit `val_pr_auc` du run MLflow et :
+- si `val_pr_auc >= 0,90` : promeut la version correspondante vers l'alias `@production` ;
 - sinon : conserve `@production` inchangé et retourne un code d'erreur.
 
-Le test n'étant évalué qu'une seule fois après le réglage, il n'est jamais utilisé pour choisir les hyperparamètres ou le seuil.
+Le test n'est évalué qu'une fois, pour le reporting, après le réglage Optuna et du seuil sur la validation. Il n'est jamais utilisé pour choisir les hyperparamètres, le seuil d'alerte ou la promotion.
 
-La promotion est appliquée uniquement lorsque le dernier modèle satisfait `config/quality_gate.json`. Le run MLflow courant conserve les métriques de validation, de test et l'identifiant de version enregistrée.
+## Données de dérive et réentraînement
 
-## Données de dérive
+Les données générées avec `--drift` (nouveaux pays non vus à l'entraînement : `BR`, `TR`, `CA`, montants gonflés) couvrent la même fenêtre temporelle que le jeu de référence. Elles ne créent donc pas de dérive artificielle sur `heure`, `nuit` ou `weekend`.
 
-Les données générées avec `--drift` (nouveaux pays réels non vus à l'entraînement : `BR`, `TR`, `CA`, montants gonflés) sont **gardées à part** du jeu de référence. Elles servent à mesurer la dérive avec Evidently (`src/drift.py`, rapport HTML/JSON, code de sortie `2` si la part de colonnes dérivées atteint le seuil `--drift-share`, par défaut 0,10) et à déclencher un réentraînement, sans jamais être mélangées aux jeux d'entraînement/validation/test de référence.
+Le DAG Airflow génère un lot courant de 5 000 transactions avec dérive (graine 99), mesure la dérive avec Evidently (`src/drift.py`), puis réentraîne le modèle sur **le jeu de référence + le lot dérivé validé** (`--extra-data`). Le découpage temporel 70/15/15 est appliqué à cet ensemble combiné de 25 000 lignes. Le nouveau modèle est ensuite comparé à l'ancien sur un lot de dérive tenu à part.
 
 ## Cycle d'entraînement et de promotion
 
@@ -60,7 +72,7 @@ Le cycle est composé de trois étapes :
 
 1. **Réglage** : `src/tune.py` optimise les hyperparamètres avec Optuna sur la validation et sélectionne le seuil d'alerte.
 2. **Entraînement** : `src/train.py` entraîne sur les données les plus anciennes, évalue sur la validation puis sur le test selon le découpage 70/15/15.
-3. **Promotion** : `src/quality_gate.py` compare la PR-AUC de test au seuil configuré avant toute attribution de l'alias `@production`.
+3. **Promotion** : `src/quality_gate.py` compare la PR-AUC de validation au seuil configuré avant toute attribution de l'alias `@production`.
 
 Le scoring en flux charge le modèle via `models:/fraud-detector@production` et lit le seuil depuis `config/alert_threshold.json`. Lorsqu'une nouvelle version est promue, le job de streaming la recharge au redémarrage.
 

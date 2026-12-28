@@ -84,14 +84,14 @@ sequenceDiagram
     end
 ```
 
-La dérive est injectée **manuellement** via `--drift`, de façon contrôlée. Le DAG Airflow (`dags/fraud_pipeline.py`) génère un lot courant, lance le `drift check` Evidently (`src/drift.py`, code `2` si la part de colonnes dérivées dépasse `--drift-share`) puis réentraîne et applique le quality gate de façon conditionnelle.
+La dérive est injectée **manuellement** via `--drift`, de façon contrôlée. Le lot généré garde la même fenêtre temporelle que le jeu de référence : seuls les pays inconnus et les montants gonflés changent. Le DAG Airflow (`dags/fraud_pipeline.py`) génère un lot courant, lance le `drift check` Evidently (`src/drift.py`, code `2` si la part de colonnes dérivées dépasse `--drift-share`), puis réentraîne sur le jeu de référence + le lot dérivé (`--extra-data`) et applique le quality gate de façon conditionnelle.
 
 ## 5. Quality gate
 
-- **Métrique** : **PR-AUC** (Area Under Precision-Recall Curve), pertinente pour un taux de fraude d'environ 2 %.
-- **Seuil** : déterminé à partir du run de référence, puis figé et documenté.
-- **Action** : promotion de l'alias `@production` uniquement si `PR-AUC >= seuil` ; sinon le modèle en production reste inchangé.
-- **Latence** : trigger micro-batch de **1 s** + mesure de la latence de bout en bout (génération → écriture MySQL) exposée dans Grafana.
+- **Métrique** : **PR-AUC de validation** (Area Under Precision-Recall Curve), pertinente pour un taux de fraude d'environ 2 %.
+- **Seuil** : 0,90, fixé sous le score de validation de référence (1,00). Le test n'est jamais utilisé pour la promotion.
+- **Action** : promotion de l'alias `@production` uniquement si `PR-AUC de validation >= 0,90` ; sinon le modèle en production reste inchangé.
+- **Latence** : trigger micro-batch de **1 s** + mesure de la latence de bout en bout (émission → écriture MySQL) exposée dans Grafana. Les latences négatives ne sont pas ramenées à 0.
 
 ## 6. Organisation du dépôt
 

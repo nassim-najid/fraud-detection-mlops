@@ -83,8 +83,9 @@ Le schéma d’ensemble du pipeline, des services et de la boucle MLOps est disp
 - Découpage temporel : 70 % entraînement, 15 % validation, 15 % test.
 - Random Forest avec `class_weight="balanced_subsample"`.
 - Optuna optimise la PR-AUC sur la validation ; le seuil d’alerte est choisi par F1 sur la validation.
-- Quality gate : PR-AUC de test minimale à `0.84` avant promotion `@production`.
+- Quality gate : PR-AUC de validation minimale à `0.90` avant promotion `@production` ; le test sert uniquement au reporting.
 - Evidently surveille la dérive avec un seuil par défaut de 10 % de colonnes dérivées.
+- En cas de dérive, Airflow réentraîne sur le jeu de référence + le lot dérivé validé.
 
 ## Documentation détaillée
 
