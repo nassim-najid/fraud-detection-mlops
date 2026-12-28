@@ -45,6 +45,10 @@ CATEGORY_TYPICAL_MAD = {
 FRAUD_MERCHANTS = ["electronique", "voyage", "ecommerce", "retrait_dab"]
 BASE_FRAUD_RATE = 0.02
 START_TS = datetime(2026, 1, 1, tzinfo=timezone.utc)
+# Le jeu de référence (20 000 lignes, graine 42) couvre 33 h 07 min 28 s.
+# Le mode dérive garde la même fenêtre pour ne pas créer une dérive horaire
+# artificielle quand le lot courant contient moins de lignes.
+REFERENCE_SPAN_SECONDS = 119_248
 
 
 def _sample_amounts(rng: np.random.Generator, marchands: np.ndarray) -> np.ndarray:
@@ -75,7 +79,10 @@ def generate_transactions(
     rng = np.random.default_rng(seed)
     start = start_ts or START_TS
 
-    offsets = np.cumsum(rng.integers(1, 12, size=n))
+    if drift:
+        offsets = np.sort(rng.integers(0, REFERENCE_SPAN_SECONDS + 1, size=n))
+    else:
+        offsets = np.cumsum(rng.integers(1, 12, size=n))
     timestamps = pd.to_datetime(start) + pd.to_timedelta(offsets, unit="s")
 
     heures = timestamps.hour.to_numpy(dtype="int64")
@@ -137,23 +144,39 @@ def generate_transactions(
     })
 
 
+def _emit_timestamp(clock=None) -> tuple[str, int]:
+    """Horodatage UTC et heure de l'instant d'émission de l'événement."""
+    now = clock() if clock is not None else datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    else:
+        now = now.astimezone(timezone.utc)
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
+    return stamp, int(now.hour)
+
+
 def iter_transactions(
     n: int,
     seed: int = DEFAULT_SEED,
     drift_after: int | None = None,
     start_ts: datetime | None = None,
+    clock=None,
 ) -> Iterator[dict]:
     """Flux de transactions, avec bascule optionnelle en mode derive.
 
-    Les flux utilisent l'heure UTC courante afin que la latence bout en bout
-    soit comparable aux timestamps publies en temps reel. Le mode batch garde
-    le jeu historique reproductible date du 1er janvier 2026.
+    Chaque événement reçoit son timestamp UTC au moment de son émission, pas
+    à partir d'un horaire futur calculé à l'avance. Le mode batch garde le jeu
+    historique reproductible daté du 1er janvier 2026.
     """
     live_start = start_ts or datetime.now(timezone.utc).replace(microsecond=0)
     normal = generate_transactions(n, seed=seed, drift=False, start_ts=live_start)
 
     if drift_after is None or drift_after >= n:
-        yield from normal.to_dict(orient="records")
+        for record in normal.to_dict(orient="records"):
+            stamp, heure = _emit_timestamp(clock)
+            record["timestamp"] = stamp
+            record["heure"] = heure
+            yield record
         return
 
     drift_start = datetime.fromisoformat(
@@ -166,8 +189,12 @@ def iter_transactions(
         start_ts=drift_start,
         id_offset=drift_after,
     )
-    yield from normal.iloc[:drift_after].to_dict(orient="records")
-    yield from drifted.to_dict(orient="records")
+    records = normal.iloc[:drift_after].to_dict(orient="records") + drifted.to_dict(orient="records")
+    for record in records:
+        stamp, heure = _emit_timestamp(clock)
+        record["timestamp"] = stamp
+        record["heure"] = heure
+        yield record
 
 
 def cmd_batch(args: argparse.Namespace) -> None:

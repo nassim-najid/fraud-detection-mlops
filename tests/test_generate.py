@@ -31,6 +31,19 @@ def test_mode_derive_nouveaux_pays_et_montants_plus_eleves():
     assert drift["amount_mad"].mean() > base["amount_mad"].mean() * 1.5
 
 
+def test_mode_derive_garde_la_meme_plage_horaire_que_le_reference():
+    ref = generate_transactions(20_000, seed=42)
+    drift = generate_transactions(5_000, seed=99, drift=True)
+
+    ref_ts = pd.to_datetime(ref["timestamp"], utc=True)
+    drift_ts = pd.to_datetime(drift["timestamp"], utc=True)
+    assert drift_ts.min() >= ref_ts.min()
+    assert drift_ts.max() <= ref_ts.max() + pd.Timedelta(seconds=1)
+    ref_nuit = ((ref["heure"] < 6) | (ref["heure"] > 22)).mean()
+    drift_nuit = ((drift["heure"] < 6) | (drift["heure"] > 22)).mean()
+    assert abs(drift_nuit - ref_nuit) < 0.05
+
+
 def test_flux_bascule_en_derive_a_partir_du_seuil():
     records = list(iter_transactions(120, seed=42, drift_after=60))
     assert len(records) == 120
@@ -50,3 +63,4 @@ def test_flux_utilise_une_horodatage_actuelle():
     timestamps = pd.to_datetime([r["timestamp"] for r in records], utc=True)
     now = pd.Timestamp.now(tz="UTC")
     assert (now - timestamps).total_seconds().max() < 300
+    assert (timestamps - now).total_seconds().max() <= 0

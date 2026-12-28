@@ -39,8 +39,9 @@ def build_prediction_rows(
     event_ts = pd.to_datetime(pdf["timestamp"], utc=True, format="ISO8601")
     event_ts = pd.to_datetime(event_ts, utc=True)
 
-    latency_ms = ((now_ts - event_ts).dt.total_seconds() * 1000.0)
-    latency_ms = latency_ms.where(latency_ms.notna(), 0.0).clip(lower=0.0)
+    # Aucun plancher : une latence négative signale un horodatage en avance
+    # et doit rester visible dans les métriques.
+    latency_ms = (now_ts - event_ts).dt.total_seconds() * 1000.0
     sql_timestamps = event_ts.dt.strftime("%Y-%m-%d %H:%M:%S")
     alerts = (probabilities >= alert_threshold).astype(int)
 
