@@ -22,9 +22,9 @@ Le déséquilibre des classes est traité par `class_weight="balanced_subsample"
 - `amount_ratio_log` : montant relatif à la valeur typique de la catégorie en MAD
 - `heure`, `nuit` (22 h – 6 h), `weekend`
 - `pays_connu` : indicateur d'appartenance aux pays d'entraînement
-- One-hot des pays connus et des marchands
+- Indicateurs 0/1 des pays connus et des marchands
 
-Ces features sont **strictement intrinsèques à chaque transaction** : aucune statistique sur le futur n'est utilisée. Un pays inconnu (dérive) donne `pays_connu = 0` et tous les indicateurs pays à 0 : le modèle continue de produire une probabilité sans erreur de schéma.
+Ces caractéristiques utilisent uniquement les informations de chaque transaction, jamais des données futures. Un pays inconnu (dérive) donne `pays_connu = 0` et tous les indicateurs pays à 0 : le modèle continue de produire une probabilité sans erreur de schéma.
 
 ## Réglage (Optuna) et seuil d'alerte
 
