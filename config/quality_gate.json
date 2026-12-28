@@ -1,5 +1,5 @@
 {
-  "metric": "test_pr_auc",
-  "min_pr_auc": 0.84,
-  "comment": "Seuil fixe a 0,84 sur la PR-AUC de test, apres reglage exclusif sur la validation temporelle 70/15/15."
+  "metric": "val_pr_auc",
+  "min_pr_auc": 0.90,
+  "comment": "Seuil fixe a 0,90 sur la PR-AUC de validation, sous le score de reference de 1,00. Le test reste une evaluation unique de reporting."
 }

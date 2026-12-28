@@ -4,7 +4,7 @@
 Découpage temporel 70/15/15 :
 - entraînement (70 % les plus anciennes) : ajustement du modèle ;
 - validation (15 % suivantes) : réglage des hyperparamètres et du seuil d'alerte ;
-- test (15 % les plus récentes) : évaluation unique pour le quality gate PR-AUC.
+- test (15 % les plus récentes) : évaluation unique de reporting (jamais utilisé par le quality gate).
 """
 from __future__ import annotations
 
@@ -101,6 +101,9 @@ def train(args: argparse.Namespace) -> dict:
     mlflow.set_experiment(args.experiment)
 
     df = pd.read_csv(args.data)
+    if args.extra_data:
+        extra = pd.read_csv(args.extra_data)
+        df = pd.concat([df, extra], ignore_index=True)
     validate_transactions(df)
     params = load_json(args.params).get("params") if args.params else None
     threshold = (
@@ -191,6 +194,11 @@ def train(args: argparse.Namespace) -> dict:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default="data/transactions.csv")
+    parser.add_argument(
+        "--extra-data",
+        default=None,
+        help="CSV supplémentaire validé (ex. lot dérivé) ajouté au jeu d'entraînement",
+    )
     parser.add_argument("--tracking-uri", default=DEFAULT_TRACKING_URI)
     parser.add_argument("--experiment", default=DEFAULT_EXPERIMENT)
     parser.add_argument("--model-name", default=DEFAULT_MODEL_NAME)

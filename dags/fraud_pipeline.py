@@ -1,9 +1,10 @@
 """DAG Airflow : contrôle de dérive, réentraînement et quality gate.
 
 Étapes :
-1. Générer un lot courant (dérive simulée) à partir des données.
+1. Générer un lot courant avec dérive (mêmes pays inconnus et montants gonflés).
 2. Mesurer la dérive Evidently par rapport au jeu de référence.
-3. Si dérive détectée : réentraîner le modèle puis appliquer le quality gate.
+3. Si dérive détectée : réentraîner sur le jeu de référence + le lot courant,
+   puis appliquer le quality gate sur la PR-AUC de validation.
 """
 from __future__ import annotations
 
@@ -81,10 +82,13 @@ def _extract_json(stdout: str) -> dict:
 
 
 def retrain_model(**context):
+    # Le réentraînement combine le jeu de référence et le lot dérivé validé.
+    # Le découpage temporel 70/15/15 de train.py est appliqué à cet ensemble.
     result = _run([
         PYTHON, str(SRC / "train.py"),
         "--model", "rf",
         "--data", str(DATA / "transactions.csv"),
+        "--extra-data", str(CURRENT),
         "--params", str(PROJECT_DIR / "config/best_params.json"),
         "--run-name", f"airflow-{datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')}",
     ])
