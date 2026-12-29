@@ -1,107 +1,126 @@
 {
   "uid": "fraud-overview",
-  "title": "Fraud Detection - Temps reel",
+  "title": "Fraude bancaire — supervision temps réel",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
-  "time": { "from": "now-15m", "to": "now" },
+  "time": { "from": "now-7d", "to": "now" },
   "timezone": "browser",
-  "tags": ["fraud", "realtime"],
+  "tags": ["fraud", "realtime", "mlops"],
   "panels": [
     {
       "id": 1,
-      "type": "timeseries",
-      "title": "Debit (transactions / minute)",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "type": "barchart",
+      "title": "Transactions traitées par minute",
+      "description": "Volume de transactions scorées pour chaque minute ayant reçu des événements.",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 0 },
       "datasource": { "type": "mysql", "uid": "mysql-fraud" },
-      "targets": [
-        {
-          "rawSql": "SELECT UNIX_TIMESTAMP(created_at) AS time_sec, COUNT(*) AS value FROM fraud.predictions WHERE $__timeFilter(created_at) GROUP BY time_sec ORDER BY time_sec ASC",
-          "format": "time_series",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+      "targets": [{
+        "rawSql": "SELECT DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS `Minute UTC`, COUNT(*) AS Transactions FROM fraud.predictions WHERE $__timeFilter(created_at) GROUP BY `Minute UTC` ORDER BY `Minute UTC` ASC",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "palette-classic" } }, "overrides": [] },
+      "options": { "orientation": "vertical", "xField": "Minute UTC", "showValue": "always", "stacking": { "mode": "none", "group": "A" }, "tooltip": { "mode": "single", "sort": "desc" }, "legend": { "showLegend": false } }
     },
     {
       "id": 2,
-      "type": "timeseries",
-      "title": "Alertes de fraude / minute",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "type": "barchart",
+      "title": "Alertes par minute",
+      "description": "Nombre de transactions signalées comme suspectes pour chaque minute ayant reçu des événements.",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 0 },
       "datasource": { "type": "mysql", "uid": "mysql-fraud" },
-      "targets": [
-        {
-          "rawSql": "SELECT UNIX_TIMESTAMP(created_at) AS time_sec, SUM(alert) AS alertes FROM fraud.predictions WHERE $__timeFilter(created_at) GROUP BY time_sec ORDER BY time_sec ASC",
-          "format": "time_series",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+      "targets": [{
+        "rawSql": "SELECT DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS `Minute UTC`, SUM(alert) AS Alertes FROM fraud.predictions WHERE $__timeFilter(created_at) GROUP BY `Minute UTC` ORDER BY `Minute UTC` ASC",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "palette-classic" } }, "overrides": [] },
+      "options": { "orientation": "vertical", "xField": "Minute UTC", "showValue": "always", "stacking": { "mode": "none", "group": "A" }, "tooltip": { "mode": "single", "sort": "desc" }, "legend": { "showLegend": false } }
     },
     {
       "id": 3,
-      "type": "timeseries",
-      "title": "Latence de bout en bout (ms)",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "type": "gauge",
+      "title": "Latence moyenne — objectif < 2 s",
+      "description": "Moyenne de latence pondérée par le nombre de transactions de chaque micro-batch. La jauge est bornée à 2 000 ms, seuil cible du projet.",
+      "gridPos": { "h": 7, "w": 10, "x": 0, "y": 7 },
       "datasource": { "type": "mysql", "uid": "mysql-fraud" },
-      "targets": [
-        {
-          "rawSql": "SELECT UNIX_TIMESTAMP(batch_ts) AS time_sec, avg_latency_ms AS `moyenne`, max_latency_ms AS `maximum` FROM fraud.metrics WHERE $__timeFilter(batch_ts) ORDER BY time_sec ASC",
-          "format": "time_series",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
-      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+      "targets": [{
+        "rawSql": "SELECT ROUND(SUM(avg_latency_ms * n_events) / NULLIF(SUM(n_events), 0), 2) AS value FROM fraud.metrics WHERE $__timeFilter(batch_ts)",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "min": 0, "max": 2000, "unit": "ms", "decimals": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1000 }, { "color": "red", "value": 2000 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "showThresholdLabels": true, "showThresholdMarkers": true, "orientation": "auto", "textMode": "auto", "colorMode": "value", "graphMode": "none", "justifyMode": "auto", "wideLayout": true }
     },
     {
       "id": 4,
       "type": "stat",
       "title": "Taux d'alerte",
-      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 8 },
+      "description": "Part des transactions signalées sur la période choisie.",
+      "gridPos": { "h": 7, "w": 7, "x": 10, "y": 7 },
       "datasource": { "type": "mysql", "uid": "mysql-fraud" },
-      "targets": [
-        {
-          "rawSql": "SELECT ROUND(100.0 * SUM(alert) / NULLIF(COUNT(*), 0), 2) AS value FROM fraud.predictions WHERE $__timeFilter(created_at)",
-          "format": "table",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+      "targets": [{
+        "rawSql": "SELECT ROUND(100.0 * SUM(alert) / NULLIF(COUNT(*), 0), 2) AS value FROM fraud.predictions WHERE $__timeFilter(created_at)",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 2, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 2 }, { "color": "red", "value": 5 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "orientation": "auto", "textMode": "value", "colorMode": "value", "graphMode": "area", "justifyMode": "center", "wideLayout": true }
     },
     {
       "id": 5,
       "type": "stat",
-      "title": "Transactions scorees",
-      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 8 },
+      "title": "Transactions",
+      "description": "Nombre de transactions scorées dans la période choisie.",
+      "gridPos": { "h": 7, "w": 7, "x": 17, "y": 7 },
       "datasource": { "type": "mysql", "uid": "mysql-fraud" },
-      "targets": [
-        {
-          "rawSql": "SELECT COUNT(*) AS value FROM fraud.predictions WHERE $__timeFilter(created_at)",
-          "format": "table",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+      "targets": [{
+        "rawSql": "SELECT COUNT(*) AS value FROM fraud.predictions WHERE $__timeFilter(created_at)",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "orientation": "auto", "textMode": "value", "colorMode": "value", "graphMode": "area", "justifyMode": "center", "wideLayout": true }
+    },
+    {
+      "id": 7,
+      "type": "barchart",
+      "title": "Taux d'alerte par pays",
+
+      "description": "Proportion de transactions signalées par pays. La notation n indique l'effectif observé ; seuls les pays comptant au moins cinq transactions sont affichés afin de limiter l'instabilité des estimations sur les faibles effectifs.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "mysql", "uid": "mysql-fraud" },
+      "targets": [{
+        "rawSql": "SELECT CONCAT(pays, ' (n = ', COUNT(*), ')') AS `Pays (effectif)`, ROUND(100.0 * SUM(alert) / COUNT(*), 2) AS `Taux d'alerte (%)` FROM fraud.predictions WHERE $__timeFilter(created_at) GROUP BY pays HAVING COUNT(*) >= 5 ORDER BY `Taux d'alerte (%)` DESC, pays ASC",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 2, "color": { "mode": "palette-classic" }, "custom": { "axisLabel": "Taux d'alerte (%)", "axisPlacement": "auto" } }, "overrides": [] },
+      "options": { "orientation": "horizontal", "xField": "Pays (effectif)", "showValue": "always", "stacking": { "mode": "none", "group": "A" }, "tooltip": { "mode": "single", "sort": "desc" }, "legend": { "showLegend": false } }
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "Montants des alertes par tranche (MAD)",
+      "description": "Nombre d'alertes dans chaque tranche de montant.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "mysql", "uid": "mysql-fraud" },
+      "targets": [{
+        "rawSql": "SELECT CASE WHEN amount_mad < 1000 THEN '< 1 000' WHEN amount_mad < 5000 THEN '1 000–4 999' WHEN amount_mad < 10000 THEN '5 000–9 999' ELSE '10 000+' END AS `Tranche (MAD)`, COUNT(*) AS Alertes FROM fraud.predictions WHERE alert = 1 AND $__timeFilter(created_at) GROUP BY `Tranche (MAD)` ORDER BY MIN(amount_mad)",
+        "format": "table", "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "palette-classic" } }, "overrides": [] },
+      "options": { "orientation": "vertical", "xField": "Tranche (MAD)", "showValue": "always", "stacking": { "mode": "none", "group": "A" }, "tooltip": { "mode": "single", "sort": "desc" }, "legend": { "showLegend": false } }
     },
     {
       "id": 6,
       "type": "table",
-      "title": "Dernieres alertes",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "title": "Dernières transactions signalées",
+      "description": "Transactions signalées pendant la période sélectionnée.",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 22 },
       "datasource": { "type": "mysql", "uid": "mysql-fraud" },
-      "targets": [
-        {
-          "rawSql": "SELECT transaction_id, timestamp_utc, amount_mad, marchand, pays, ROUND(fraud_probability, 3) AS probabilite, model_version FROM fraud.predictions WHERE alert = 1 ORDER BY created_at DESC LIMIT 50",
-          "format": "table",
-          "refId": "A"
-        }
-      ],
-      "options": { "showHeader": true }
+      "targets": [{
+        "rawSql": "SELECT transaction_id AS `Transaction`, timestamp_utc AS `Horodatage UTC`, amount_mad AS `Montant (MAD)`, marchand AS `Catégorie`, pays AS `Pays`, ROUND(fraud_probability, 3) AS `Probabilité`, model_version AS `Modèle` FROM fraud.predictions WHERE alert = 1 AND $__timeFilter(created_at) ORDER BY created_at DESC LIMIT 30",
+        "format": "table", "refId": "A"
+      }],
+      "options": { "showHeader": true, "sortBy": [{ "displayName": "Horodatage UTC", "desc": true }] }
     }
-  ]
+  ],
+  "annotations": { "list": [] },
+  "links": []
 }

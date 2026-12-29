@@ -100,7 +100,7 @@ La dérive est injectée **manuellement** via `--drift`, de façon contrôlée. 
 | `src/` | Code Python principal : génération des transactions, validation Pandera, construction des features, tuning, entraînement, quality gate, détection de dérive, streaming Spark et accès MySQL |
 | `dags/` | DAG Airflow orchestrant la génération d'un lot, Evidently, le réentraînement conditionnel et le quality gate |
 | `infra/` | Définitions Docker Compose, images custom Spark/Airflow, dépendances Spark/Airflow et schéma SQL MySQL |
-| `dashboards/` | Provisionnement Grafana et requêtes du tableau de bord temps réel |
+| `dashboards/` | Provisionnement Grafana : débit, alertes, latence moyenne et objectif, taux d'alerte par pays et tranches de montants |
 | `config/` | Hyperparamètres, seuil d'alerte, seuil de qualité et paramètres versionnés du modèle |
 | `data/` | Jeu de données de référence suivi par DVC ; le fichier CSV est conservé localement et son fichier `.dvc` est suivi par Git |
 | `tests/` | Tests pytest couvrant la génération, le schéma, les features, la dérive et les fonctions du pipeline |

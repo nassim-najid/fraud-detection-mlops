@@ -67,7 +67,7 @@ Les prédictions sont visibles dans MySQL et Grafana. Les pays de dérive sont `
 - Les prédictions sont écrites dans `fraud.predictions`.
 - Les alertes sont identifiées par `alert = 1`.
 - Les métriques de chaque micro-batch sont écrites dans `fraud.metrics`.
-- Grafana affiche le débit, les alertes, la latence et les dernières transactions suspectes.
+- Grafana affiche le débit, les alertes, la latence moyenne par rapport à l'objectif de 2 s, le taux d'alerte par pays et les montants signalés par tranche, ainsi que les dernières transactions suspectes.
 - Spark charge le modèle enregistré sous `fraud-detector@production`.
 - Airflow peut détecter la dérive, déclencher le réentraînement et appliquer le quality gate.
 - GitHub Actions exécute les tests, la validation des données, le gate PR-AUC et le contrôle Evidently.
