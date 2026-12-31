@@ -4,21 +4,6 @@ Plateforme MLOps de bout en bout pour détecter les transactions bancaires suspe
 
 Le projet couvre la génération reproductible des données, l’ingestion Kafka, le scoring Spark Structured Streaming, le stockage MySQL, le suivi MLflow, l’orchestration Airflow, la détection de dérive Evidently, la supervision Grafana et l’intégration continue GitHub Actions.
 
-## Résumé pour recruteur
-
-Ce projet montre ma capacité à concevoir et livrer une plateforme MLOps complète, de la donnée brute au modèle en production, avec supervision et réentraînement automatique.
-
-**Compétences démontrées** :
-- **Ingénierie données** : génération reproductible, validation de schéma (Pandera), versionnement (DVC), découpage temporel anti-fuite.
-- **Streaming temps réel** : Kafka + Spark Structured Streaming, latence objectif < 2 s, écriture MySQL.
-- **Machine Learning** : Random Forest déséquilibré, optimisation Optuna (PR-AUC), choix de seuil par F1, quality gate avant promotion.
-- **MLOps** : MLflow (tracking + registry + alias `@production`), Airflow (détection de dérive + réentraînement), Evidently (drift), DVC.
-- **DevOps / conteneurs** : Docker Compose multi-services avec profils, healthchecks, limites mémoire, CI GitHub Actions.
-- **Observabilité** : Grafana (débit, alertes, latence, dérive par pays), métriques par micro-batch.
-- **Tests** : pytest, validation Pandera, gate PR-AUC, contrôle Evidently en CI.
-
-**Stack** : Python, Kafka, Spark, MySQL, MLflow, Airflow, Grafana, Docker, GitHub Actions, Optuna, Evidently, DVC, Pandera, FastAPI.
-
 ## Démonstration rapide
 
 ### 1. Installer les dépendances
