@@ -79,6 +79,29 @@ services:
       timeout: 5s
       retries: 12
 
+  api:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.api
+    profiles: [core]
+    container_name: fraud-api
+    mem_limit: 600m
+    ports:
+      - "8000:8000"
+    logging: *logging
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MODEL_NAME: fraud-detector
+      ALERT_THRESHOLD: "0.5"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+
   spark:
     build:
       context: .
